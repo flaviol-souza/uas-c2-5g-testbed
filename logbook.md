@@ -36,3 +36,37 @@ Formato: data, o que foi feito, o que quebrou, decisões.
 
 - Etapa 1: clonar free5gc-compose, `pull`, `up -d`, cadastrar assinante,
   fixar tag/commit no VERSIONS.md.
+
+## 2026-12-03 — Etapa 0 (continuação): DKMS, vermagic, segurança
+
+**O que foi feito:**
+
+- gtp5g registrado no DKMS do host: `gtp5g/0.9.5, 6.8.0-149-generic: installed`.
+  Fonte em `/usr/src/gtp5g-0.9.5`, dkms.conf no repo (`host/dkms.conf`),
+  registro por `host/dkms-register-gtp5g.sh` (contêiner privilegiado).
+  Com `AUTOINSTALL=yes`, kernels novos instalam o módulo sozinhos.
+- Cópia manual antiga em `/lib/modules/.../updates/gtp5g/` removida para não
+  haver duplicado; o módulo agora vive em `updates/dkms/`.
+- `host/load-modules.sh` reescrito: compara `vermagic` do `.ko` com `uname -r`
+  e aborta com mensagem clara e correção sugerida se não bater. Testado
+  (rmmod + recarga pelo script): OK.
+- VERSIONS.md completado: commit exato do gtp5g
+  (973d001b25832c5a8e8d34f6381eb0c705fb523d), compilador (gcc-12, o mesmo do
+  kernel 6.8 HWE), versão dos headers.
+
+**O que quebrou / riscos:**
+
+- Kernel do host sobe com frequência (histórico de 6.8.0-100 a 149 no dpkg).
+  Sem DKMS, cada kernel novo deixaria o gtp5g de fora e a UPF falharia sem
+  mensagem óbvia. Resolvido pelo DKMS.
+- `apt-mark hold` do kernel atual NÃO impede a instalação de um kernel novo
+  (pacotes diferentes); só manteria o 149 disponível. Por isso o DKMS foi a
+  saída escolhida. Hold fica como opção para quem tem root, se quiser congelar.
+
+**Decisões:**
+
+- DKMS em vez de hold: cobre kernels futuros sem congelar atualizações de
+  segurança. Pré-requisito por kernel novo: `linux-headers-<krel>` presente.
+- Anotado no VERSIONS.md: pertencer ao grupo docker equivale a ter root no
+  host (foi o caminho usado para instalar os módulos). Aceitável em laboratório;
+  host compartilhado exige acordo com o administrador.

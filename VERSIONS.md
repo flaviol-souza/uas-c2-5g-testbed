@@ -5,8 +5,9 @@ Toda mudança de versão entra aqui E no `logbook.md`. Atualizar só de propósi
 | Componente | Versão / tag | Commit | Observação |
 | --- | --- | --- | --- |
 | Host OS | Ubuntu 22.04.5 LTS (jammy) | — | plano B do roadmap (alvo era 24.04) |
-| Kernel | 6.8.0-149-generic | — | x86_64, headers `linux-headers-6.8.0-149-generic` instalados no host |
-| gtp5g | v0.9.5 | (tag v0.9.5, shallow clone) | compilado com gcc-12; instalado em `/lib/modules/6.8.0-149-generic/updates/gtp5g/gtp5g.ko` |
+| Kernel | 6.8.0-149-generic | — | x86_64; headers: `linux-headers-6.8.0-149-generic` 6.8.0-149.149~22.04.1 |
+| Compilador do gtp5g | gcc-12 (Ubuntu 12.3.0-1ubuntu1~22.04.3) | — | o mesmo com que o kernel 6.8 HWE do 22.04 foi construído; outros gcc podem quebrar `modversions` |
+| gtp5g | v0.9.5 | 973d001b25832c5a8e8d34f6381eb0c705fb523d | registrado no **DKMS** do host (`gtp5g/0.9.5`); instalado em `/lib/modules/<krel>/updates/dkms/gtp5g.ko` |
 | SCTP | módulo in-tree do kernel | — | `/lib/modules/6.8.0-149-generic/kernel/net/sctp/sctp.ko` |
 | Docker Engine | 29.6.2 | — | daemon no host, acesso pelo grupo docker |
 | Docker Compose | v5.3.1 | — | plugin v2 |
@@ -17,10 +18,22 @@ Toda mudança de versão entra aqui E no `logbook.md`. Atualizar só de propósi
 
 ## Nota de carregamento dos módulos (importante para reprodutibilidade)
 
-A sessão de automação roda **sem sudo** (sandbox sem `no_new_privileges` desativado).
+A sessão de automação roda **sem sudo** (sandbox com `no_new_privileges`).
 Módulos do kernel (SCTP, gtp5g) são carregados por um **contêiner Docker
-privilegiado** — ver `host/load-modules.sh`. Os módulos NÃO sobrevivem a reboot:
-executar o script de carga após cada reboot, antes de `docker compose up`.
+privilegiado** — ver `host/load-modules.sh`. O gtp5g é gerido pelo **DKMS**
+(`host/dkms-register-gtp5g.sh`): kernels novos o instalam automaticamente
+(`AUTOINSTALL=yes`), desde que os headers do kernel novo estejam presentes.
+`host/load-modules.sh` compara o `vermagic` do `.ko` com `uname -r` e aborta
+com mensagem clara se não bater, em vez de deixar a UPF falhar sem mensagem.
 
-Compilação do gtp5g: o kernel 6.8.0-149 foi construído com gcc-12
-(x86_64-linux-gnu-gcc-12); usar gcc-12 e ter libelf-dev no ambiente de build.
+Compilação do gtp5g: kernel 6.8.0-149 construído com gcc-12
+(x86_64-linux-gnu-gcc-12, Ubuntu 12.3.0); usar gcc-12 e ter libelf-dev no
+ambiente de build.
+
+## Nota de segurança
+
+Pertencer ao grupo **docker** equivale, na prática, a ter root no host: qualquer
+membro pode abrir um contêiner privilegiado e montar `/`, `/lib/modules`, etc.
+Foi assim que os módulos de kernel foram instalados sem sudo. Para um testbed
+de laboratório isso é aceitável. Se o host for compartilhado, combinar com quem
+administra a máquina.
