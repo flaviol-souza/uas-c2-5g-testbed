@@ -156,3 +156,26 @@ e não pode ser reproduzido.
 
 **Medição correta realizada:** ver entrada da Etapa 1 acima — 3000 amostras,
 destino interno (gcs-probe 10.100.200.18), p99 = 0.974 ms, max = 2.63 ms.
+
+## 2026-12-03 — Provisionamento de assinantes como código
+
+**Problema:** os três ajustes da Etapa 1 (dois slices, SmPolicyData, linkIp) foram
+feitos à mão. O gnbcfg já estava em arquivo. Os assinantes ficavam só no MongoDB
+— um `down -v` ou clone limpo do repo perdia tudo.
+
+**Solução implementada:**
+- `compose/subscribers/drone-001.json`: perfil completo do assinante em JSON
+  versionado. Para adicionar um drone: copiar e ajustar ueId/key/opc/gpsis.
+- `compose/provision-subscribers.sh`: lê todos os arquivos `subscribers/*.json`,
+  aguarda o WebConsole (`--wait`), obtém token JWT, faz POST ou PUT por IMSI.
+  Usa Python/urllib para o POST (evita `-d @file` do curl). Idempotente.
+- `compose/up.sh`: atualizado para chamar `provision-subscribers.sh --wait`
+  automaticamente após `docker compose up -d`.
+- `compose/create-subscriber.sh` removido (substituído pelo novo fluxo).
+
+**Teste do critério de pronto:**
+1. `docker compose down -v` — volumes MongoDB removidos.
+2. `docker compose up -d` — ambiente fresco.
+3. `./provision-subscribers.sh --wait` — POST imsi-208930000000001 HTTP 201.
+4. `docker compose restart ue` — PDU Session establishment is successful PSI[1] e PSI[2].
+Nenhum clique no WebConsole.
