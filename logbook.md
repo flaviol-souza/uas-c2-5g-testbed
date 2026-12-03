@@ -70,3 +70,54 @@ Formato: data, o que foi feito, o que quebrou, decisões.
 - Anotado no VERSIONS.md: pertencer ao grupo docker equivale a ter root no
   host (foi o caminho usado para instalar os módulos). Aceitável em laboratório;
   host compartilhado exige acordo com o administrador.
+
+## 2026-12-03 — Etapa 1: núcleo 5G de pé e primeiro UE
+
+**O que foi feito:**
+
+- free5gc-compose v4.3.0 (commit 887b9a13) clonado e subido com
+  `FREE5GC_IMAGE_TAG=v4.3.0 FREE5GC_ADDITIONAL_IMAGE_TAG=v4.3.0`.
+- UPF iniciou o forwarder gtp5g sem erros.
+- gNB (ueransim) fez NG Setup com sucesso: "NG Setup procedure is successful".
+- Assinante `imsi-208930000000001` criado via API do WebConsole (http://localhost:5000)
+  com dois slices (SST:1/SD:010203 e SST:1/SD:112233), DNN internet, chaves
+  key=8baf473f... opc=8e27b6af..., SQN inicial padrão.
+  SUPI e chaves são as padrão do uecfg.yaml do compose (testbed, não produção).
+- Dois contêineres UE testados: (1) UE dentro do contêiner gNB (teste inicial);
+  (2) UE em contêiner próprio `ue` (formato final).
+- PDU session estabelecida: `uesimtun0 10.60.0.7/16` e `uesimtun1 10.61.0.7/16`.
+- ping -I uesimtun0 8.8.8.8: 4/4 recebidos, RTT base ≈ 12–14 ms (sem carga, sem tc).
+- tcpdump: GTP-U confirmado na porta 2152 (gNB→UPF e UPF→gNB).
+
+**O que quebrou / foi desviado:**
+
+- Primeira tentativa de registro: AMF rejeitou "CONGESTION" porque o assinante
+  não existia no UDR.
+- Segunda tentativa: "amf not found" ao reroute — assinante tinha só SD:010203,
+  mas o uecfg.yaml pede dois slices (010203 e 112233). Corrigido adicionando o
+  segundo slice à assinatura.
+- Terceira tentativa: SMF retornou 403 "USER_UNKNOWN" ao tentar política PCF —
+  campo SmPolicyData vazio. Corrigido adicionando SmPolicyData para ambos os
+  slices.
+- UE em contêiner separado: "no cells in coverage" porque o gNB tinha
+  `linkIp: 127.0.0.1` (loopback do próprio contêiner). Corrigido para
+  `linkIp: gnb.free5gc.org` em compose/gnbcfg.yaml.
+- tcpdump não disponível no host sem root; captura feita via contêiner Docker
+  privilegiado com `--net=host`.
+
+**RTT de base (linha de base sem carga, sem tc):**
+
+- RTT min/avg/max: 12.2 / 13.1 / 14.2 ms (ping 8.8.8.8 pela uesimtun0, 4 pacotes)
+- Medido do contêiner `ue` separado, sem tráfego de fundo.
+
+**Decisões:**
+
+- Subscriber criado via API (script `compose/create-subscriber.sh`), não pela UI,
+  para reprodutibilidade. Parâmetros (SUPI, chaves, slices) em variáveis de ambiente.
+- override yaml em `compose/docker-compose.override.yaml` e gnbcfg corrigido em
+  `compose/gnbcfg.yaml` — copiados para o free5gc-compose/ pelo `compose/up.sh`.
+
+**Pendências:**
+
+- Etapa 3: PX4 SITL no mesmo namespace de rede do contêiner `ue`
+  (network_mode: "service:ue"); mavlink-router enviando pela uesimtun0.
