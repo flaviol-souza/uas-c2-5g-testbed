@@ -105,10 +105,35 @@ Formato: data, o que foi feito, o que quebrou, decisões.
 - tcpdump não disponível no host sem root; captura feita via contêiner Docker
   privilegiado com `--net=host`.
 
-**RTT de base (linha de base sem carga, sem tc):**
+**RTT de base (linha de base sem carga, sem tc) — ⚠ CORRIGIDO:**
 
-- RTT min/avg/max: 12.2 / 13.1 / 14.2 ms (ping 8.8.8.8 pela uesimtun0, 4 pacotes)
-- Medido do contêiner `ue` separado, sem tráfego de fundo.
+A entrada anterior registrava RTT de 12–14 ms medido contra 8.8.8.8. Esse valor
+**NÃO é a linha de base do testbed**: inclui a latência da internet real entre o
+host do ITA e o Google, varia com horário e rede, e mistura o atraso externo com
+o do testbed — exatamente o que a linha de base existe para separar.
+
+**Medição correta:** 3000 amostras, `ping -I uesimtun0 -i 0.2 -c 3000`, destino
+`gcs-probe` (10.100.200.18), contêiner na rede de dados do testbed (mesmo lado
+que a GCS futura). Sem carga, sem tc. Duração ≈ 10 min.
+
+| Estatística | Valor (ms) |
+| --- | --- |
+| min | 0.267 |
+| avg | 0.722 |
+| p50 | 0.687 |
+| p75 | 0.783 |
+| p90 | 0.868 |
+| p99 | 0.974 |
+| p99.9 | 0.996 |
+| max | 2.630 |
+| perda | 0 / 3000 |
+
+Distribuição: 93.7 % dos RTTs < 1 ms; 99.8 % < 1.5 ms; máximo 2.63 ms.
+Dados brutos salvos em `compose/baseline_rtt_etapa1.txt`.
+
+Carga do host durante a medição: todos os contêineres free5GC em idle (<0.3% CPU);
+sem tráfego de fundo; ONOS rodando em paralelo (não usa a privnet).
+Este é o **piso de ruído do testbed** sem tc e sem carga.
 
 **Decisões:**
 
@@ -121,3 +146,13 @@ Formato: data, o que foi feito, o que quebrou, decisões.
 
 - Etapa 3: PX4 SITL no mesmo namespace de rede do contêiner `ue`
   (network_mode: "service:ue"); mavlink-router enviando pela uesimtun0.
+
+## 2026-12-03 — Linha de base (correção pós-Etapa 1)
+
+**Correção do método:** a entrada anterior registrava 12–14 ms até 8.8.8.8 como
+"RTT de base". Esse valor foi removido do logbook e NÃO deve ser usado na tese.
+Motivo: inclui latência da internet real (ITA → Google), varia com horário/rede,
+e não pode ser reproduzido.
+
+**Medição correta realizada:** ver entrada da Etapa 1 acima — 3000 amostras,
+destino interno (gcs-probe 10.100.200.18), p99 = 0.974 ms, max = 2.63 ms.
