@@ -57,5 +57,10 @@ n() { grep -c ' IP ' "$CAPDIR/$1" || true; }
 [ "$(n gtp)" -gt 0 ]     && ok "GTP-U (2152) no host: $(n gtp) pacotes" || fail "sem GTP-U"
 rm -rf "$CAPDIR"
 
+echo "=== Modo de energia da CPU ==="
+if "$C2_ROOT/host/perf-mode.sh" verify >/dev/null 2>&1; then ok "performance e C-states profundos desligados"
+elif [ "${C2_REQUIRE_PERF:-0}" = "1" ]; then fail "perf-mode não aplicado (C2_REQUIRE_PERF=1): rode host/perf-mode.sh set"
+else echo "  [aviso] perf-mode NÃO aplicado: o modo fica registrado nos metadados (tools/run-meta.sh); para medir, use C2_PERF_MODE=1"; fi
+
 echo
 [ "$FAIL" -eq 0 ] && echo "TUDO OK" || { echo "FALHOU"; exit 1; }

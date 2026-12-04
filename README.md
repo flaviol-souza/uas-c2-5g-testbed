@@ -111,6 +111,10 @@ Options: `C2_CORE_ONLY=1` starts only the core; `FREE5GC_SKIP_PROVISION=1` skips
 
 Both `host/` scripts need only access to the Docker daemon (the `docker` group), not `sudo`. They run a privileged container that mounts `/usr/src`, `/var/lib/dkms` and `/lib/modules`. This is equivalent to root on the host, which is acceptable for a lab host only. See the security note in `VERSIONS.md`.
 
+## CPU power mode
+
+Deep CPU idle states add delay between packets, which matters at ~0.3 ms. `host/perf-mode.sh` can pin the `performance` governor and disable deep C-states (`status`, `verify`, `set`, `restore`). It is off by default; enable it with `C2_PERF_MODE=1 ./compose/up.sh`, and enforce it in the checks with `C2_REQUIRE_PERF=1 ./compose/check.sh`. Every run records the current CPU power state in its metadata (`tools/run-meta.sh`). `tools/perf-ab.sh` measures the baseline under both conditions.
+
 ## What `check.sh` verifies
 
 - All containers are up; the gNB received the NG Setup response; the UE has its PDU sessions.

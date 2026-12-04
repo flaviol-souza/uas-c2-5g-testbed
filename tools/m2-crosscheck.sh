@@ -30,7 +30,7 @@ cleanup
 docker exec drone pgrep -f "c2probe.py server" >/dev/null || docker exec -d drone python3 /tools/c2probe.py server
 sleep 1
 
-{ date -Is; uptime; echo "c2_if=$C2_IF drone_ip=$DRONE_IP dur=${DUR}s"; git -C "$ROOT" rev-parse HEAD; } > "$OUT/meta.txt"
+{ "$ROOT/tools/run-meta.sh"; echo "c2_if=$C2_IF drone_ip=$DRONE_IP dur=${DUR}s"; } > "$OUT/meta.txt"
 
 phase() { # nome
   local p="$1"

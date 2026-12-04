@@ -7,6 +7,7 @@
 # Uso: ./compose/up.sh
 # Só o núcleo, sem UE/drone/GCS: C2_CORE_ONLY=1 ./compose/up.sh
 # Sem provisionar:              FREE5GC_SKIP_PROVISION=1 ./compose/up.sh
+# Modo performance da CPU:      C2_PERF_MODE=1 ./compose/up.sh   (desfazer: host/perf-mode.sh restore)
 
 set -euo pipefail
 # shellcheck source=env.sh
@@ -14,6 +15,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 lsmod | grep '^gtp5g' >/dev/null || { echo "gtp5g não carregado: rode host/load-modules.sh antes"; exit 1; }
 mkdir -p "$C2_ROOT/results"
+
+# Modo de energia da CPU (opcional): C2_PERF_MODE=1 aplica governador performance e
+# desliga C-states profundos (host/perf-mode.sh). Padrão: não altera o host.
+if [ "${C2_PERF_MODE:-0}" = "1" ]; then "$C2_ROOT/host/perf-mode.sh" set; fi
 
 # Fase 1: núcleo + gNB. Lista EXPLÍCITA: n3iwf, tngf, n3iwue (acesso não-3GPP) e nef
 # não participam do experimento e só gastariam CPU durante as medições.
