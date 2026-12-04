@@ -1,0 +1,3 @@
+boot_id=bb321115-01d8-495f-af32-be65803ec827
+session_index=3
+rc=0

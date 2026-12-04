@@ -546,3 +546,40 @@ ce63f78b5895b67ace8eb98626605ada4e5a0ef8b5c259084c5b350714ff5ac4  data-m3-ctl-5.
 **How to read the verdict.** (1) Scope: only the measurement containers are pinned. The other core NFs (AMF, SMF, MongoDB, …) and the desktop can still run on the same cores. The verdict answers "does pinning the testbed help?", not "does isolating the CPU help?". (2) Reach: with 3 pairs and small counts, the verdict sets the testbed's **operating default**; it does not support a scientific claim. The rule is conservative on purpose: if S is already 0 without pinning, condition (b) cannot hold and the result is, correctly, "keep the default".
 
 **Cosmetic.** The comments in `tools/m3-step.sh` and `images/drone/entrypoint.sh` still said "~593 kb/s"; they now give the payload of the default `waypoints` profile (~1.08 kb/s) and of `px4-default` (~124 kb/s of payload, ~400 kb/s on `ran`).
+
+## 2026-12-04 — Quiet session: pinning verdict (KEEP default) and power-mode blocks
+Session `tools/quiet-session.sh 3 4,5,10,11 2,3,8,9`, 16:47–17:50 -03, host quiet, one boot, runs interleaved off/on. All runs `rc=0`, all valid. Rule fixed beforehand (see "Pinning decision rule").
+
+| Pair | S off | S on (pinned) | min RTF off | min RTF on |
+|---|---|---|---|---|
+| 1 | 1 | 1 | 0.996 | 0.998 |
+| 2 | 1 | 3 | 0.998 | 0.998 |
+| 3 | 2 | 27 | 0.999 | 0.999 |
+
+(b) S_on < S_off in every pair: **False**. (c) mean S_on 10.3 ≤ 50% of mean S_off 1.3: **False**. (d) RTF not worse: True. **VERDICT: KEEP the default (no pinning).** Measurements from M4a on run without CPU pinning, on a quiet host.
+
+A quiet machine reduces S to 1–2 per run; pinning was not adopted. Pair 3 (S = 27 pinned) is the cause of the failed criteria. **Hypothesis, not tested:** pinning concentrates the network path on four CPUs, so one burst there costs more than when the scheduler can spread it. With 3 pairs this is a default for operation, not a scientific claim.
+
+**Power-mode blocks** (`perf-ab.sh`, A = governor `powersave`, B = `performance`, order A,B,A,B,A,B, 5G RTT at 100 B, 25 Hz). No rule was fixed in advance, so the earlier decision stands (power mode optional) unless the difference exceeds the between-block spread.
+
+| Block | p50 ms (A) | p50 ms (B) | p99 ms (A) | p99 ms (B) |
+|---|---|---|---|---|
+| 1 | 0.396 | 0.303 | 0.833 | 0.422 |
+| 2 | 0.363 | 0.354 | 0.729 | 0.517 |
+| 3 | 0.332 | 0.329 | 0.527 | 0.544 |
+| mean | 0.364 | 0.329 | 0.696 | 0.494 |
+| range | 0.064 | 0.051 | 0.306 | 0.122 |
+
+Difference of means: p50 0.035 ms (A's own range 0.064), p99 0.20 ms (A's own range 0.306). Both are inside the variation between blocks, and A improves from block 1 to 3, so block 1 looks like a warm-up. **Decision unchanged: power mode stays optional.** RTF 0.9985 in the sampled block.
+
+**Data.** Release `data-iso-2026-12-04` (8 assets: 6 `iso` runs, `perf_ab_blocks_2026-12-04`, `data-iso-session` with log, lscpu, aggregates and verdict). Manifests in `data/manifests/`. Tarball SHA-256:
+```
+1fe709e7bb0e48e48f1bf1fc8f4d3d4f0ebde14547184276f366860f0664b40d  data-iso-iso_2026-12-04_off_1.tar.gz
+f64fee292c80407bd1d4887314d308162efb818f1e7e70bdbae668504480c5dd  data-iso-iso_2026-12-04_off_2.tar.gz
+0164a15c986e340ab563d093f66d7d55520f44926d70e2d875958f73347f48c7  data-iso-iso_2026-12-04_off_3.tar.gz
+ec15287d1052bfe39d31832cf093d69fa541522367976166a4deb1ba0c3468b9  data-iso-iso_2026-12-04_on_1.tar.gz
+de0f39e9a96101fdb4eb1779e823db89cd973ec31aa90281ba7ec156fefe03b6  data-iso-iso_2026-12-04_on_2.tar.gz
+1a00b3555d5bd6deb00c99561b35afc3b4bc913dcffd7548ae1c83be5cd4b911  data-iso-iso_2026-12-04_on_3.tar.gz
+28522155d55ca1306b0874e62a400b0cf34b3f43df194d11457d897e7f0ac52c  data-iso-perf_ab_blocks_2026-12-04.tar.gz
+e4f8fba8af1fce32c544e88308b2702e9f40edfc42e5a6a007791c59db445d4d  data-iso-session.tar.gz
+```

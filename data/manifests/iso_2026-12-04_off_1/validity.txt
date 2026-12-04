@@ -1,0 +1,3 @@
+instrument_valid=1
+invalid_reasons=
+result_flags=

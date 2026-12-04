@@ -1,0 +1,6 @@
+RLS control mode: bypass (control outside the data queue)
+outliers (RTT > step median + 1.0 ms): 1; not explained: 0
+     1  probable: host load
+host-load criterion base rate (all samples): 14%  <- above 10%: the host-load class does not discriminate in this run
+detail (all not explained and up to 3 of each other class):
+  seq= 1421 t= 56.739s R=100k RTT=34.24 (median 31.98) up+2.17 down+0.12 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 223%, chrome 171%

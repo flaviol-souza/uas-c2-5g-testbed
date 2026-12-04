@@ -1,0 +1,12 @@
+0:00:07.656 WARNING: Failsafe warning:
+0:00:08.104 INFO: logging: opening log file 2026-12-4/19_48_17.ulg
+0:00:08.104 INFO: [logger] Max log file size: 1024 MiB
+0:00:08.104 INFO: [logger] Start file log (type: full)
+0:00:08.104 INFO: [logger] Opened full log file: ./log/2026-12-04/19_48_17.ulg
+0:00:08.112 INFO: [mavlink] MAVLink only on localhost (set param MAV_{i}_BROADCAST = 1 to enable network)
+0:00:08.120 INFO: [px4] Startup script returned successfully
+0:00:08.448 INFO: [tone_alarm] home set
+0:00:08.952 INFO: [mavlink] mode: Custom, data rate: 100000 B/s on udp port 18570 remote port 14550
+0:00:09.696 WARNING: [health_and_arming_checks] Preflight Fail: No connection to the GCS
+0:00:11.748 WARNING: [health_and_arming_checks] Preflight Fail: No connection to the GCS
+0:00:18.952 INFO: [mavlink] exiting channel 3

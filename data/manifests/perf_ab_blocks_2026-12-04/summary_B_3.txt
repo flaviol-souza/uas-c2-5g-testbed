@@ -1,0 +1,13 @@
+== B_3: loopback (instrument noise)
+sent=5000 received=5000 loss=0.00% requested_rate=25.0Hz size=100B dst=127.0.0.1
+SEND: duration=199.96s achieved_rate=25.000Hz deviation=0.00% interval p50=40.000 p99=40.074 ms | scheduling_delay p99=0.150 max=0.246 ms
+RTT         ms  min=0.038 p50=0.054 p99=0.134 p99.9=0.146 max=0.178
+GCS->drone  ms  min=0.018 p50=0.028 p99=0.108 p99.9=0.118 max=0.120
+drone->GCS  ms  min=0.017 p50=0.021 p99=0.031 p99.9=0.042 max=0.083
+== B_3: 5G, 100 B
+sent=5000 received=5000 loss=0.00% requested_rate=25.0Hz size=100B dst=10.61.0.1
+SEND: duration=199.96s achieved_rate=25.000Hz deviation=0.00% interval p50=40.000 p99=40.075 ms | scheduling_delay p99=0.159 max=1.104 ms
+RTT         ms  min=0.238 p50=0.329 p99=0.544 p99.9=0.831 max=2.601
+GCS->drone  ms  min=0.126 p50=0.185 p99=0.382 p99.9=0.428 max=1.579
+drone->GCS  ms  min=0.103 p50=0.137 p99=0.182 p99.9=0.327 max=2.054
+== real-time factor: real_time_factor: 0.99991050800953318

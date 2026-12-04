@@ -1,0 +1,8 @@
+pairs: 3  (off = iso_2026-12-04_off_k, on = iso_2026-12-04_on_k)
+  pair 1: off S=1 minRTF=0.9961399576640518 | on S=1 minRTF=0.9982607801557736
+  pair 2: off S=1 minRTF=0.9981088332881273 | on S=3 minRTF=0.9976594908345022
+  pair 3: off S=2 minRTF=0.9986283839146932 | on S=27 minRTF=0.999212870061609
+(b) S_on < S_off in every pair: False
+(c) mean S_on 10.3 <= 50% of mean S_off 1.3: False
+(d) RTF not worse (min on 0.998, mean on 0.998 vs off 0.998): True
+VERDICT: KEEP the default (no pinning)
