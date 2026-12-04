@@ -71,3 +71,35 @@ Baseline subtracted from the measurement: the probe RTT with both directions sha
 | 60–90 s | 1 Mb/s | 3.136 ms | 3.105 ms | −1.0% |
 
 RLS message types on `ran` during the run confirm Revision 1: type 6 (`PDU_TRANSMISSION`, 154 B UDP payload = 26 RLS + 128 inner) 2450 per direction, type 4 (heartbeat, 25 B) from the UE and type 5 (heartbeat ack, 17 B) from the gNB about once per second, and **no PDU acks**. Secondary line at ≈ 37 ms in the 100 kb/s step, once per second: the probe waits behind a heartbeat frame (67 B → 5.36 ms at 100 kb/s; 31.8 + 5.4 ≈ 37.2 ms). Three isolated points near 47–49 ms: consistent with waiting behind one of the ten larger gNB→UE RLS frames (114 B payload) plus a heartbeat; not verified packet by packet.
+
+## Revision 2 (2026-12-04): RLS control outside the data queue — written BEFORE the validation runs
+
+**Why not strict priority.** The proposal was a strict-priority class for RLS control. The captures show it would not remove the tail. In every "behind the UE heartbeat" point (27 per run), the heartbeat reaches the gNB **0.11 to 0.31 ms before** the probe reply, into an empty queue, so it is already being transmitted. A non-preemptive priority scheduler cannot pull it back; the reply would still wait 5.36 ms. The same holds for MIB+SIB1: the MIB enters first. Strict priority only helps when control arrives while data is already queued, which is not the case observed. (Also, `netem rate` computes each packet's departure at enqueue time, so it cannot reorder by priority.)
+
+**Model adopted ("bypass").** RLS control (heartbeat 4, heartbeat ack 5, PDU ack 7, PDU with `pduType` RRC = 1) goes to its own HTB class `root:20`, **outside** the data serializer, so it never queues with the C2. Its mean rate is **deducted** from the data capacity, so the cell still pays for it. Rates measured in the 5 captures `m3_rep_2026-12-04_{1..5}` (spread < 2%):
+
+| Direction | Control frames | Mean rate | Constant in `cellctl.py` |
+|---|---|---|---|
+| UE → gNB | heartbeat 67 B, 1/s | 523–557 b/s | `CTRL_BPS_UP = 525` |
+| gNB → UE | heartbeat ack 59 B, 1/s; MIB 71 B + SIB1 156 B every 10 s | 642–645 b/s | `CTRL_BPS_DOWN = 645` |
+
+Classification is by u32 on the RLS header (type at byte 32 from the IP header, `pduType` at byte 41; IPv4 without options). Documented deviation for the thesis: *the emulator's RLS control traffic is kept out of the user-data queue, as signalling in a real cell is not queued behind user data; its average capacity is deducted from the cell.* The previous behaviour stays available as `--control shared`.
+
+**Prediction for the step test** (`RTT_added = 196·8/(R − 645) + 196·8/(R − 525)`):
+
+| Step | R | predicted `RTT_added` (shared) | predicted `RTT_added` (bypass) |
+|---|---|---|---|
+| 1 Mb/s | 1 000 000 b/s | 3.136 ms | **3.138 ms** |
+| 100 kb/s | 100 000 b/s | 31.360 ms | **31.545 ms** (+0.59%) |
+
+Expected changes with bypass: points "behind the UE heartbeat" ≈ 0 (were 27 per run); SI broadcast / RRC ≈ 0; p99 of the 100 kb/s step falls from ≈ 37.1 ms to within ~1 ms of the median. The +0.59% at 100 kb/s is above the spread of the shared runs (± 0.15%), so the deduction is testable. Validation plan, interleaved in the same boot: bypass, shared, bypass, shared, bypass.
+
+### Revision 2 result (runs `m3_ctl_2026-12-04_{1..5}`, interleaved bypass/shared, same boot)
+
+| | bypass (n = 3) | shared (n = 2) |
+|---|---|---|
+| 100 kb/s step: added RTT | 31.576 ± 0.021 ms (predicted 31.545; error +0.10%) | 31.449 ± 0.035 ms (predicted 31.360; error +0.28%) |
+| 100 kb/s step: p99 | 32.24 / 32.43 / 32.76 ms | 37.14 / 37.17 ms |
+| points behind the UE heartbeat | 0 | 27, 28 |
+
+Deduction effect: +0.127 ms measured vs +0.185 ms predicted (same sign, 69% of the predicted size; the gap is below the session-to-session spread).

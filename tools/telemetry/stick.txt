@@ -1,0 +1,13 @@
+# Perfil de telemetria do C2: "Direct stick steering", mensagem originada no UAV.
+# Fonte: 3GPP TS 22.125 v19.2.0 (22125-j20.zip, sha256 8b6dcea5…d602), Tabela 7.2-1:
+#   intervalo típico 40 ms (nota 6: controladores a bordo a 50 Hz ou 25 Hz), tamanho típico 84–140 B,
+#   latência 40 ms, confiabilidade 99,9%, ACK positivo não requerido.
+#   Nota 5: este modo REQUER vídeo de retorno (Tabela 7.2-2: 2 Mb/s VLOS, 4 Mb/s não-VLOS). O vídeo
+#   NÃO está neste perfil: é um fluxo à parte (payload), a definir.
+# Escolha: 3 mensagens a 25 Hz, ~112 B por intervalo (GLOBAL_POSITION_INT 40 + ATTITUDE 40 + VFR_HUD 32 B)
+#   -> ~22,4 kb/s, mais HEARTBEAT 1 Hz.
+# STREAM  HZ
+HEARTBEAT 1
+GLOBAL_POSITION_INT 25
+ATTITUDE 25
+VFR_HUD 25

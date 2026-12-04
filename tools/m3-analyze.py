@@ -5,7 +5,8 @@ Entradas em <run_dir>: probe.csv (c2probe), cell_updates.csv e cell_run.txt (cel
 probe_ref.csv (referência com o tc a 100 Mb/s).
 Saídas: analysis.txt, analysis.json, rtt_vs_trace.png. Código 1 se algum degrau sair da tolerância.
 
-Previsão (tools/overhead.md, Revision 1): RTT_added = 2 * 196 B * 8 / R. Aceitação: mediana do
+Previsão (tools/overhead.md): RTT_added = 196 B * 8 / R_dados_down + 196 B * 8 / R_dados_up
+(R_dados = R no modo "shared"; R − controle do RLS no modo "bypass", colunas *_eff_bps do cell_updates). Aceitação: mediana do
 RTT no degrau (sem os primeiros GUARD_S) menos a mediana de referência, dentro de ±TOL da previsão.
 
 Transitório (parte de H, entra em T_det): para cada mudança do trace em Ts, T90 é o tempo entre Ts e
@@ -49,7 +50,8 @@ def steps_from(upd):
         d = int(r["down_bps"])
         t = int(r["tick"]) * DT
         if not steps or steps[-1]["rate"] != d:
-            steps.append({"start": t, "rate": d})
+            steps.append({"start": t, "rate": d,
+                          "eff_down": int(r.get("down_eff_bps") or d), "eff_up": int(r.get("up_eff_bps") or r["up_bps"])})
     end = (int(upd[-1]["tick"]) + 1) * DT
     for i, s in enumerate(steps):
         s["end"] = steps[i + 1]["start"] if i + 1 < len(steps) else end
@@ -76,7 +78,8 @@ def main(run):
         s.update(n=len(vals), median=st.median(vals), p99=pct(vals, 99),
                  median_up=st.median(p["up"] for p in win), median_down=st.median(p["down"] for p in win))
         s["added"] = s["median"] - ref_med
-        s["expected"] = 2 * FRAME_BYTES * 8 / s["rate"] * 1000
+        # taxa dos DADOS por direção (no modo bypass, nominal menos o controle do RLS)
+        s["expected"] = (FRAME_BYTES * 8 / s["eff_down"] + FRAME_BYTES * 8 / s["eff_up"]) * 1000
         s["err"] = (s["added"] - s["expected"]) / s["expected"]
         s["ok"] = abs(s["err"]) <= TOL
         ok &= s["ok"]

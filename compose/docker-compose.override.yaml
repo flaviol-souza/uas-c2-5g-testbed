@@ -100,6 +100,7 @@ services:
     environment:
       - GCS_IP=${GCS_IP:-10.100.201.18}
       - C2_POOL_PREFIX=10.61.        # sessão do C2 (slice 112233)
+      - C2_TELEMETRY_PROFILE=${C2_TELEMETRY_PROFILE:-px4-default}   # tools/telemetry/<perfil>.txt
       - PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
       - HEADLESS=1

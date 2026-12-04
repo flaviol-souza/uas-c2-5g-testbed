@@ -20,6 +20,8 @@ Classes (a primeira que se aplica; várias podem constar):
   heartbeat do UE          volta: heartbeat do UE chegou ao gNB pouco antes da resposta (fila no ifb)
   lado do UE/drone         volta: a resposta chegou atrasada ao gNB (processamento no UE/drone/host)
   atualização do tc        o controlador aplicou uma mudança a menos de 100 ms
+  provável: carga do host  sem fila na ran, e o segundo da amostra tem CPU do host >= p75 da execução
+                           (procload.csv); correlação, não prova: os processos maiores vão no detalhe
   não explicado (...)      nenhuma das anteriores; candidato: evento do host
 """
 import csv
@@ -69,9 +71,16 @@ def main(run):
     t0 = an["t0_monotonic_ns"]
     steps = an["steps"]
     frames = parse_frames(run / "ran_frames.tsv")
+    meta = (run / "meta.txt").read_text() if (run / "meta.txt").exists() else ""
+    bypass = "rls_control=bypass" in meta   # controle do RLS fora da fila de dados: não pode atrasar o C2
+    if bypass:
+        # quadros de controle continuam na captura (antes do ifb), mas não disputam a fila dos dados
+        frames_q = [f for f in frames if f["kind"] not in ("heartbeat", "heartbeat_ack", "rrc")]
+    else:
+        frames_q = frames
     ue_ip = next(f["src"] for f in frames if f["kind"] == "heartbeat")
-    dl = [f for f in frames if f["src"] != ue_ip]
-    ul = [f for f in frames if f["src"] == ue_ip]
+    dl = [f for f in frames_q if f["src"] != ue_ip]
+    ul = [f for f in frames_q if f["src"] == ue_ip]
     dep = {f["seq"]: f["t"] for f in dl if f["kind"] == "probe"}
     arr = {f["seq"]: f["t"] for f in ul if f["kind"] == "probe"}
 
@@ -85,6 +94,24 @@ def main(run):
     offset = min(dep[p["seq"]] - p["ts"] / 1e9 for p in probe if p["seq"] in dep)
     applies = [(int(r["actual_ns"]) / 1e9 + offset, int(r["down_bps"]))
                for r in csv.DictReader(open(run / "cell_updates.csv")) if r["applied"] == "1"]
+
+    # carga por processo do host (tools/procload.py), se gravada nesta execução
+    load, host_p75 = {}, 0.0
+    if (run / "procload.csv").exists():
+        for x in csv.DictReader(open(run / "procload.csv")):
+            d = load.setdefault(int(x["t_mono_ns"]), {"host": float(x["host_cpu_pct"]), "procs": []})
+            d["procs"].append((float(x["cpu_pct"]), x["comm"]))
+        for d in load.values():
+            d["top"] = ", ".join(f"{c} {v:.0f}%" for v, c in sorted(d["procs"], reverse=True)[:3])
+        hv = sorted(d["host"] for d in load.values())
+        host_p75 = hv[int(0.75 * (len(hv) - 1))] if hv else 0.0
+    load_ts = sorted(load)
+
+    def load_at(t_ns):
+        """intervalo de amostragem (1 s) que contém t_ns: o da amostra que o fecha."""
+        import bisect
+        i = bisect.bisect_left(load_ts, t_ns)
+        return load[load_ts[i]] if i < len(load_ts) else None
 
     results = []
     for s in steps:
@@ -124,6 +151,12 @@ def main(run):
                     detail.append(f"volta: à frente {[f['kind'] for f in ahead]}")
             if td is not None and any(abs(t - td) < TC_WINDOW_S for t, _ in applies):
                 causes.append("atualização do tc")
+            if not causes and load:
+                iv = load_at(p["ts"])
+                if iv and iv["host"] >= host_p75:
+                    causes.append("provável: carga do host")
+                    detail.append(f"intervalo de 1 s com CPU do host {iv['host']:.0f}% (p75 da execução {host_p75:.0f}%); "
+                                  f"maiores: {iv['top']}")
             if not causes:
                 side = "ida" if ex_up >= ex_dn else "volta"
                 causes.append(f"não explicado ({side}, sem fila na ran; candidato: evento do host)")
@@ -136,7 +169,8 @@ def main(run):
     for r in results:
         counts[r["causes"][0]] = counts.get(r["causes"][0], 0) + 1
     unexplained = sum(1 for r in results if r["causes"][0].startswith("não explicado"))
-    lines = [f"pontos fora do padrão (RTT > mediana do degrau + {THRESH_MS} ms): {len(results)}; "
+    lines = [f"modo do controle do RLS: {'bypass (controle fora da fila de dados)' if bypass else 'shared'}",
+             f"pontos fora do padrão (RTT > mediana do degrau + {THRESH_MS} ms): {len(results)}; "
              f"não explicados: {unexplained}"]
     for k, v in sorted(counts.items(), key=lambda x: -x[1]):
         lines.append(f"  {v:4d}  {k}")

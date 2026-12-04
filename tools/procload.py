@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""procload.py — carga de CPU por processo do HOST durante uma medição (substitui o pidstat).
+
+Roda num contêiner com `--pid host` (vê todos os processos, inclusive os dos contêineres).
+A cada --interval s grava a CPU total do host e os --top processos que mais usaram CPU no intervalo.
+Relógio: CLOCK_MONOTONIC (o mesmo da c2probe e do cellctl), para alinhar com o trace.
+
+  docker run --rm --pid host -v <tools>:/tools:ro -v <out>:/out <imagem com python3> \\
+      python3 /tools/procload.py --interval 1 --duration 110 --out /out/procload.csv
+CSV: t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct   (cpu_pct de um núcleo = 100)
+"""
+import argparse
+import os
+import time
+
+HZ = os.sysconf("SC_CLK_TCK")
+
+
+def read_procs():
+    out = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                s = f.read()
+        except OSError:
+            continue
+        r = s.rfind(")")
+        comm = s[s.find("(") + 1:r]
+        fields = s[r + 2:].split()
+        out[int(d)] = (comm, int(fields[11]) + int(fields[12]))   # utime + stime
+    return out
+
+
+def read_cpu():
+    with open("/proc/stat") as f:
+        v = [int(x) for x in f.readline().split()[1:]]
+    return sum(v), v[3] + v[4]   # total, idle + iowait
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--interval", type=float, default=1.0)
+    ap.add_argument("--duration", type=float, required=True)
+    ap.add_argument("--top", type=int, default=8)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    prev, (ptot, pidle) = read_procs(), read_cpu()
+    t_prev = time.monotonic_ns()
+    end = t_prev + int(a.duration * 1e9)
+    with open(a.out, "w") as f:
+        f.write("t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct\n")
+        while time.monotonic_ns() < end:
+            time.sleep(a.interval)
+            now = time.monotonic_ns()
+            cur, (tot, idle) = read_procs(), read_cpu()
+            dt_s = (now - t_prev) / 1e9
+            host = 100.0 * (1 - (idle - pidle) / max(1, tot - ptot))
+            use = []
+            for pid, (comm, ticks) in cur.items():
+                if pid in prev and prev[pid][0] == comm:
+                    d = ticks - prev[pid][1]
+                    if d > 0:
+                        use.append((100.0 * d / HZ / dt_s, pid, comm))
+            use.sort(reverse=True)
+            for rank, (pct, pid, comm) in enumerate(use[:a.top], 1):
+                f.write(f"{now},{host:.1f},{rank},{pid},{comm.replace(',', ' ')},{pct:.1f}\n")
+            f.flush()
+            prev, ptot, pidle, t_prev = cur, tot, idle, now
+
+
+if __name__ == "__main__":
+    main()

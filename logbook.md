@@ -408,3 +408,64 @@ b1b616d72d1c772aebd5f05452c487ea4a5b8e64251e62f0a8b220bd247dfd50  data-m3-rep-3.
 ba1907e88f7fd4f9433cea910e9f987f89ddd2e434cf084ac9721dbb838e6758  data-m3-rep-4.tar.gz
 d2d9fe81a551f4936da8981671b0ab06b0844a1738653cc81e5d5ff161a308ee  data-m3-rep-5.tar.gz
 ```
+
+## 2026-12-04 — Controle do RLS fora da fila de dados (validado), carga do host, perfil de telemetria do C2
+**Por que não prioridade estrita.** Proposta: classe de prioridade estrita para o controle do RLS. Nas capturas, em todo ponto "atrás do heartbeat do UE", o heartbeat chega ao gNB **0,11 a 0,31 ms antes** da resposta (mediana 0,12 ms; reps 1 e 3), com a fila vazia, e já está sendo transmitido. Um escalonador de prioridade não preemptivo não o tira da linha, e a resposta esperaria os mesmos 5,36 ms. Com o MIB+SIB1 ocorre o mesmo, porque o MIB entra primeiro. O `netem rate` também não reordena (calcula a saída de cada pacote no momento em que entra). Por isso a prioridade estrita não cumpriria o critério combinado ("atrás do heartbeat → ~0").
+
+**Modelo adotado ("bypass", padrão a partir de agora):** controle do RLS (tipos 4, 5, 7 e PDU com `pduType` RRC) numa classe HTB própria (`root:20`), **fora** do serializador dos dados; a taxa média dele é **descontada** da capacidade dos dados: 645 b/s no downlink e 525 b/s no uplink, medidos nas 5 capturas anteriores (dispersão < 2%). Classificação por u32 no cabeçalho RLS. O modelo antigo continua disponível como `--control shared` (`C2_CONTROL=shared`). Previsão escrita antes da validação: `tools/overhead.md`, Revision 2. Desvio a citar na tese: *o tráfego de controle do emulador (RLS) fica fora da fila de dados do usuário, como a sinalização numa célula real; sua capacidade média é descontada da célula.*
+
+**Validação intercalada no mesmo boot** (bypass, shared, bypass, shared, bypass; `m3_ctl_2026-12-04_{1..5}`; 0 perdas, nenhuma falha de enlace):
+
+| | bypass (n = 3) | shared (n = 2) |
+|---|---|---|
+| erro 1 Mb/s (0–30 s) | +0,46% ± 0,94 | +0,41% ± 0,16 |
+| erro 100 kb/s | **+0,10% ± 0,07** (previsto 31,545 ms) | +0,28% ± 0,11 (previsto 31,360 ms) |
+| erro 1 Mb/s (60–90 s) | +0,25% ± 0,58 | +0,20% ± 0,28 |
+| **p99 do degrau de 100 kb/s** | **32,24 / 32,43 / 32,76 ms** | 37,14 / 37,17 ms |
+| pontos atrás do heartbeat do UE | **0** | 27 e 28 |
+| SI broadcast / RRC | **0** | 3 |
+
+Os dois critérios combinados foram cumpridos: o p99 a 100 kb/s caiu para ~0,3-0,7 ms acima da mediana, e a contagem "atrás do heartbeat" foi a zero. O desconto também foi medido. O "adicionado" no degrau de 100 kb/s subiu de 31,449 (shared) para 31,576 ms (bypass), +0,127 ms, contra +0,185 ms previstos: mesmo sinal, 69% do tamanho previsto. A diferença de 0,06 ms fica abaixo da variação entre sessões (~0,1 ms), então não a interpreto além disso.
+
+**Correção do classificador:** no modo bypass, o `m3-outliers.py` ignora quadros de controle ao procurar fila à frente, porque eles aparecem na captura (feita antes do ifb) mas não disputam a fila dos dados. Sem isso, a rep 3 (bypass) tinha 1 ponto atribuído por engano ao heartbeat.
+
+**Os não explicados e a carga do host.** Nesta rodada o `m3-step.sh` passou a gravar a carga por processo do host durante o trace (`tools/procload.py`, contêiner com `--pid host`, 1 s, relógio monotônico; o host não tem `pidstat` e o sandbox do agente não vê os processos dos contêineres) e o log do PX4 (`px4_log.txt`). Nas duas primeiras execuções os não explicados subiram para 18 e 24, nas duas condições. O amostrador não é a causa: as distâncias até a amostra mais próxima se espalham uniformemente em ±0,5 s. A causa provável é a carga do desktop. Nos segundos com ponto não explicado, o Chrome usava 177–284% de um núcleo (mediana da execução 43–73%) e a CPU do host estava em 32–40% (mediana 18–20%). Os outros processos grandes: o app desktop do Kiro Crew (66–74%), `ruby` (24%) e Xorg (13–16%). Nova classe no classificador: **"provável: carga do host"** (sem fila na ran e com CPU do host ≥ p75 da execução), com os 3 maiores processos no detalhe. É correlação, não prova. Com ela, os não explicados caem para 5, 8, 2, 1 e 2. A pista dos 24–26 s do trace: o `px4_log.txt` dessa janela não mostra nenhum evento do PX4; não há nada para correlacionar ainda.
+**Nova regra de medição** (em `docs/DATA.md`): durante medições, fechar navegador e aplicativos pesados no host; o `procload.csv` é gravado sempre. As medições anteriores a esta rodada não tinham `procload`; os seus "não explicados" podem ter a mesma origem.
+
+**Planejamento em blocos:** `tools/perf-ab.sh` agora roda A, B, A, B… (N pares, padrão 3) no mesmo boot. Ainda não foi executado assim.
+
+**pyroute2:** erro reproduzido com um exemplo mínimo numa interface dummy: `tc("change"|"replace", "netem", rate=...)` → `NetlinkError (34, 'Numerical result out of range')` no **0.9.5 e no 0.9.7** (o mais recente); a CLI `tc` do iproute2 6.15.0 funciona; kernel 6.8.0-149. Script: `tools/pyroute2-netem-erange.py`. Rascunho da issue: `docs/upstream/pyroute2-netem-erange.md`. Não publicado: abrir a issue é com você.
+
+**Perfil de telemetria do C2.** Fonte lida no original: 3GPP TS 22.125 v19.2.0 (`22125-j20.zip`, SHA-256 `8b6dcea53624bdbac62971fc28480fa24df2f9c6fae02fb72b912eccc000d602`), Tabela 7.2-1. A tabela não traz taxa de dados: traz intervalo e tamanho de mensagem (camada de aplicação, sem cabeçalhos; nota 1). As taxas abaixo são derivadas (tamanho × 8 / intervalo):
+
+| Modo de controle | Sentido | Intervalo | Tamanho | Taxa derivada | Latência | Confiab. |
+|---|---|---|---|---|---|---|
+| Steer to waypoints | para o UAV | ≥ 1 s | 100 B | ≤ 0,8 kb/s | 1 s | 99,9% |
+| | do UAV | 1 s | 84–140 B | 0,67–1,12 kb/s | 1 s | 99,9% |
+| Direct stick steering | para o UAV | 40 ms | 24 B | 4,8 kb/s | 40 ms | 99,9% |
+| | do UAV | 40 ms | 84–140 B | 16,8–28 kb/s | 40 ms | 99,9% |
+| Automatic flight on UTM | para o UAV | 1 s | < 10 kB | < 80 kb/s | 5 s | 99,9% |
+| | do UAV | 1 s | 1500 B | 12 kb/s | 5 s | 99,9% |
+| Approaching auton. nav. infra. | para o UAV | 500 ms | 4 kB | 64 kb/s | 10 ms | 99% |
+| | do UAV | 500 ms | 4 kB | 64 kb/s | 140 ms | 99,99% |
+
+Nota 5: o modo stick **exige** vídeo de retorno (Tabela 7.2-2: 2 Mb/s a 480p VLOS, 4 Mb/s a 720p não-VLOS, 140 ms, 99,99%). Os tamanhos de 100 B e 24 B da sonda são as mensagens "para o UAV" dos dois primeiros modos.
+
+Implementado: `C2_TELEMETRY_PROFILE` (variável do drone) escolhe `tools/telemetry/<perfil>.txt`. O entrypoint reinicia o link GCS do PX4 em modo `custom` só com esses fluxos e grava o perfil, com o SHA-256 do arquivo, em `/tmp/telemetry_profile.txt`; o `run-meta.sh` o copia para os metadados. Medido na uesimtun do C2 (`tools/telemetry-rate.sh`, 20 s; smoke test com heartbeat, posição e arm aceito nos três):
+
+| Perfil | Fluxos | Payload MAVLink medido | Datagramas/s | Alvo da TS 22.125 |
+|---|---|---|---|---|
+| `px4-default` | padrão do SITL | 123,8 kb/s | 373,8 | nenhum |
+| `waypoints` | HEARTBEAT, GLOBAL_POSITION_INT, SYS_STATUS a 1 Hz | 1,08 kb/s (135 B/s) | 4,3 | 84–140 B a cada 1 s |
+| `stick` | GLOBAL_POSITION_INT, ATTITUDE, VFR_HUD a 25 Hz + HEARTBEAT 1 Hz | 22,10 kb/s | 77,2 | 84–140 B a cada 40 ms |
+
+Os ~593 kb/s anotados antes eram o custo no enlace ran (com RLS e IP/UDP externo e interno), não o payload. O padrão continua `px4-default` até você decidir qual modo de controle a tese usa como referência. Para o modo stick, também falta decidir o fluxo de vídeo.
+
+Pacotes da validação para a release:
+```
+34260c87bf7f27074c72473aaca6c336b6c288b73e43d333f993da3d1b801cbc  data-m3-ctl-1.tar.gz
+12d682db99b670b4db31c51e6510000d87d914f2b426415583be13e892316b47  data-m3-ctl-2.tar.gz
+890ed41cd1e7037d78b0aa8ed25f31a87c4fd1db810ed2e21e94527ac3498850  data-m3-ctl-3.tar.gz
+9bd5b71fc7a3d7f5840d95ec6e7d438770c5515a838552d93bdbf9b2474db0e2  data-m3-ctl-4.tar.gz
+9dbd3fa6e5a7e14acc02cbef5ecab92dd3969c32ba0c8dfe8cd42905884e301b  data-m3-ctl-5.tar.gz
+```

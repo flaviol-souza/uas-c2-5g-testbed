@@ -59,6 +59,8 @@ echo "kernel=$(uname -r)"
 for img in free5gc-compose-drone free5gc-compose-gcs; do
   echo "image_$img=$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null || echo n/d)"
 done
+echo "--- perfil de telemetria do C2 (drone)"
+docker exec drone cat /tmp/telemetry_profile.txt 2>/dev/null || echo "telemetry_profile=n/d (drone fora do ar)"
 echo "--- power / thermal (início)"
 thermal
 echo "--- cpu power"

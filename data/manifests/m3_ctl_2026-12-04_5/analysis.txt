@@ -1,0 +1,7 @@
+referência (100 Mb/s): n=500 mediana=0.457 ms p99=1.026 ms
+degrau   0.0- 30.0s R=   1000 kb/s  n= 700  RTT mediana=  3.576 p99=  3.771 ms | adicionado=  3.120 ms previsto=  3.138 ms erro= -0.6% OK
+degrau  30.0- 60.0s R=    100 kb/s  n= 700  RTT mediana= 32.014 p99= 32.241 ms | adicionado= 31.558 ms previsto= 31.545 ms erro= +0.0% OK
+degrau  60.0- 90.0s R=   1000 kb/s  n= 700  RTT mediana=  3.581 p99=  4.265 ms | adicionado=  3.125 ms previsto=  3.138 ms erro= -0.4% OK
+transição  30.0s 1000->100 kb/s: T90=17.5 ms (1ª amostra após a mudança em +17.5 ms; resolução 40 ms; aplicação do tc 2.58 ms)
+transição  60.0s 100->1000 kb/s: T90=17.5 ms (1ª amostra após a mudança em +17.5 ms; resolução 40 ms; aplicação do tc 2.45 ms)
+perdas da sonda no trace: 0

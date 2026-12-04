@@ -1,0 +1,14 @@
+modo do controle do RLS: bypass (controle fora da fila de dados)
+pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 13; não explicados: 2
+     9  provável: carga do host
+     2  lado do UE/drone
+     1  não explicado (ida, sem fila na ran; candidato: evento do host)
+     1  não explicado (volta, sem fila na ran; candidato: evento do host)
+detalhe (todos os não explicados e até 3 de cada outra classe):
+  seq=   83 t=  3.216s R=1000k RTT=5.26 (mediana 3.60) ida+0.12 volta+1.55 -> provável: carga do host  intervalo de 1 s com CPU do host 21% (p75 da execução 19%); maiores: chrome 77%, kirocrew-deskto 36%, ruby 25%
+  seq=  151 t=  5.936s R=1000k RTT=5.56 (mediana 3.60) ida+0.90 volta+1.07 -> lado do UE/drone  volta: resposta chegou ao gNB +1.72 ms atrasada
+  seq=  153 t=  6.016s R=1000k RTT=5.20 (mediana 3.60) ida+1.46 volta+0.14 -> provável: carga do host  intervalo de 1 s com CPU do host 32% (p75 da execução 19%); maiores: chrome 145%, chrome 45%, kirocrew-deskto 36%
+  seq=  963 t= 38.416s R=100k RTT=34.51 (mediana 32.04) ida+2.35 volta+0.12 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+  seq= 1161 t= 46.336s R=100k RTT=36.19 (mediana 32.04) ida+0.21 volta+3.96 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
+  seq= 1337 t= 53.376s R=100k RTT=33.24 (mediana 32.04) ida+1.16 volta+0.04 -> provável: carga do host  intervalo de 1 s com CPU do host 25% (p75 da execução 19%); maiores: chrome 90%, kirocrew-deskto 38%, kirocrew-deskto 26%
+  seq= 2061 t= 82.336s R=1000k RTT=4.96 (mediana 3.60) ida+0.77 volta+0.60 -> lado do UE/drone  volta: resposta chegou ao gNB +0.55 ms atrasada

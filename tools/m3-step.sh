@@ -12,6 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN="${1:-m3_step_$(date +%Y-%m-%d)}"
 QLIM="${2:-50}"
+CONTROL="${C2_CONTROL:-bypass}"   # bypass: controle do RLS fora da fila de dados (padrão); shared: modelo antigo
 TRACE="step_1M_100k_1M.csv"
 TRACE_S=90
 OUT="$ROOT/results/$RUN"
@@ -20,7 +21,7 @@ CAP_IMG="${CAP_IMG:-free5gc-compose-gcs}"
 mkdir -p "$OUT"
 
 "$ROOT/tools/run-meta.sh" --check-ac
-{ "$ROOT/tools/run-meta.sh"; echo "queue_limit_pkts=$QLIM"; echo "trace=$TRACE dt=0.1s"; } > "$OUT/meta.txt"
+{ "$ROOT/tools/run-meta.sh"; echo "queue_limit_pkts=$QLIM"; echo "trace=$TRACE dt=0.1s"; echo "rls_control=$CONTROL"; echo "drone_started_at=$(docker inspect -f '{{.State.StartedAt}}' drone)"; } > "$OUT/meta.txt"
 
 C2_IF=$(docker exec ue ip -4 -o addr show | awk '$2 ~ /^uesimtun/ && index($4,"10.61.")==1 {print $2; exit}')
 DRONE_IP=$(docker exec ue ip -4 -o addr show "$C2_IF" | awk '{print $4}' | cut -d/ -f1)
@@ -52,18 +53,23 @@ echo "uplink residual na ran (deve ser só RLS e a sonda): $(docker run --rm --n
 RLF_BEFORE=$(rlf_count)
 
 echo "== referência: tc a 100 Mb/s, 20 s"
-cell setup --ue-ip "$UE_RAN_IP" --rate-down 100000000 --rate-up 100000000 --queue-limit "$QLIM" | tail -1
+cell setup --ue-ip "$UE_RAN_IP" --rate-down 100000000 --rate-up 100000000 --queue-limit "$QLIM" --control "$CONTROL" | tail -1
 sleep 2
 probe --duration 20 --out "$GRES/probe_ref.csv" > "$OUT/probe_ref.txt" 2>&1
 
 echo "== trace $TRACE ($TRACE_S s) com captura da ran"
-cell setup --ue-ip "$UE_RAN_IP" --rate-down 1000000 --rate-up 1000000 --queue-limit "$QLIM" | tail -1
+cell setup --ue-ip "$UE_RAN_IP" --rate-down 1000000 --rate-up 1000000 --queue-limit "$QLIM" --control "$CONTROL" | tail -1
+# carga por processo do host durante o trace (mesmo relógio monotônico)
+docker run --rm --pid host -v "$ROOT/tools":/tools:ro -v "$OUT":/out --entrypoint python3 "$CAP_IMG" \
+  /tools/procload.py --interval 1 --duration $((TRACE_S + 10)) --out /out/procload.csv >/dev/null 2>&1 &
+PLD=$!
+TRACE_WALL_START=$(date -Is)
 docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN -v "$OUT":/out --entrypoint timeout \
   "$CAP_IMG" $((TRACE_S + 20)) tcpdump -i "$GNB_RAN_IF" -s 0 -w /out/ran_rls.pcap 'udp port 4997' >/dev/null 2>&1 &
 CAP=$!
 sleep 1
 docker exec cell python3 /tools/cellctl.py run --trace "/tools/traces/$TRACE" --duration "$TRACE_S" --dt 0.1 \
-    --queue-limit "$QLIM" --out "$GRES/cell_updates.csv" > "$OUT/cell_run.txt" 2>&1 &
+    --queue-limit "$QLIM" --control "$CONTROL" --out "$GRES/cell_updates.csv" > "$OUT/cell_run.txt" 2>&1 &
 CTL=$!
 probe --duration $((TRACE_S + 8)) --out "$GRES/probe.csv" > "$OUT/probe.txt" 2>&1 &
 PRB=$!
@@ -71,6 +77,8 @@ RC=0
 wait "$CTL" || { echo "controlador: execução INVÁLIDA (rc=$?)"; RC=1; }
 wait "$PRB" || { echo "sonda: execução INVÁLIDA (rc=$?)"; RC=1; }
 wait "$CAP" || true
+wait "$PLD" || true
+docker logs -t --since "$TRACE_WALL_START" drone > "$OUT/px4_log.txt" 2>&1 || true
 
 RLF_AFTER=$(rlf_count)
 "$ROOT/tools/run-meta.sh" --thermal > "$OUT/meta_fim.txt"

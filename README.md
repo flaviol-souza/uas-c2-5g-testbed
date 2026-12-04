@@ -173,7 +173,13 @@ Both instruments follow the injected delay to within 0.04 ms, and TIMESYNC sits 
 
 One cell is one HTB class on the gNB's `ran` link, with a `netem rate R limit N` leaf that models serialization and queueing. Downlink is shaped on egress of the gNB `ran` interface, uplink on ingress through `ifb0`. Only RLS (UDP/4997) is shaped; N3 and the UPF are never shaped (`check.sh` verifies this). `tools/cellctl.py` runs in the `cell` container, in the gNB network namespace, and follows a capacity trace every 100 ms.
 
-The overhead arithmetic and the prediction are in [`tools/overhead.md`](tools/overhead.md). Step test `tools/m3-step.sh` (1 Mb/s → 100 kb/s → 1 Mb/s): predicted added RTT 3.136 / 31.360 / 3.136 ms, measured 3.098 / 31.353 / 3.105 ms (error −1.2 / −0.0 / −1.0%), no radio link failure.
+RLS control traffic (heartbeats, system information) is an emulator artifact: by default (`--control bypass`) it goes to its own class outside the data queue, and its mean rate (645 b/s down, 525 b/s up) is deducted from the data capacity. This removed the heartbeat tail: the p99 of the 100 kb/s step fell from 37.1 ms to 32.2–32.8 ms. `tools/m3-outliers.py` explains every probe point above the step median + 1 ms from the `ran` capture, or marks it "not explained".
+
+The overhead arithmetic and the predictions are in [`tools/overhead.md`](tools/overhead.md). Step test `tools/m3-step.sh` (1 Mb/s → 100 kb/s → 1 Mb/s): predicted added RTT 3.136 / 31.360 / 3.136 ms, measured 3.098 / 31.353 / 3.105 ms (error −1.2 / −0.0 / −1.0%), no radio link failure.
+
+### C2 telemetry profile
+
+`C2_TELEMETRY_PROFILE` selects the MAVLink streams the drone sends to the GCS (`tools/telemetry/<profile>.txt`), derived from 3GPP TS 22.125 Table 7.2-1. Measured payload: `px4-default` 123.8 kb/s, `waypoints` 1.08 kb/s, `stick` 22.1 kb/s. The applied profile is recorded in every run's metadata.
 
 ## Data
 

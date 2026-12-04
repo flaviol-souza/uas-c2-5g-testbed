@@ -45,5 +45,34 @@ echo "[drone] Iniciando PX4 SITL  model=$PX4_SIM_MODEL  world=$PX4_GZ_WORLD  hea
 px4-gazebo -d </dev/null &
 PX4_PID=$!
 
+# 4. Perfil de telemetria do C2 (link GCS, UDP 18570 -> GCS:14550).
+#    px4-default: fluxos do SITL (perfil de laboratório, ~593 kb/s no uplink); qualquer outro nome
+#    reinicia o link em modo "custom" só com os fluxos de /tools/telemetry/<perfil>.txt (STREAM HZ).
+#    O perfil aplicado fica em /tmp/telemetry_profile.txt (lido por tools/run-meta.sh).
+PROFILE="${C2_TELEMETRY_PROFILE:-px4-default}"
+PX4BIN=/opt/px4-gazebo/bin
+for _ in $(seq 1 120); do
+    "$PX4BIN/px4-mavlink" status >/dev/null 2>&1 && break
+    sleep 1
+done
+if [ "$PROFILE" = "px4-default" ]; then
+    echo "profile=px4-default (fluxos padrão do PX4 SITL)" > /tmp/telemetry_profile.txt
+else
+    PF="/tools/telemetry/$PROFILE.txt"
+    [ -f "$PF" ] || { echo "[drone] ERRO: perfil de telemetria $PF não existe"; exit 1; }
+    "$PX4BIN/px4-mavlink" stop -u 18570 || true
+    sleep 1
+    # -r: teto em bytes/s, folgado; quem define o tráfego são as taxas dos fluxos abaixo
+    "$PX4BIN/px4-mavlink" start -x -u 18570 -r 100000 -f -t "$GCS_IP" -m custom
+    sleep 1
+    {
+        echo "profile=$PROFILE file=$PF sha256=$(sha256sum "$PF" | cut -d' ' -f1)"
+        grep -v -E '^\s*(#|$)' "$PF" | while read -r stream hz; do
+            "$PX4BIN/px4-mavlink" stream -u 18570 -s "$stream" -r "$hz" && echo "stream $stream ${hz}Hz"
+        done
+    } > /tmp/telemetry_profile.txt 2>&1
+fi
+echo "[drone] perfil de telemetria: $(head -1 /tmp/telemetry_profile.txt)"
+
 echo "[drone] PX4 rodando (PID=$PX4_PID). Aguardando..."
 wait $PX4_PID
