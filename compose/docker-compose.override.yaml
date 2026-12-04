@@ -1,0 +1,74 @@
+# docker-compose.override.yaml — Etapa 2 (M2): drone sobre 5G.
+# Coloca o UE num contêiner próprio e o drone no mesmo namespace de rede.
+#
+# Uso (a partir do diretório free5gc-compose/):
+#   cp ../compose/docker-compose.override.yaml .
+#   docker compose up -d
+#   docker compose up -d drone gcs   # sobe só o drone+gcs depois do núcleo estar de pé
+#
+# NAT: a UPF faz MASQUERADE em eth0 (upf-iptables.sh), então a GCS vê o IP da UPF
+# como origem do drone. Para M2 (fumaça) isso é aceitável; para medições direcionais
+# de RTT (M5+) remover o NAT e usar roteamento puro (documentado no logbook).
+
+services:
+  # --- gNB: apenas nr-gnb (nr-ue foi movido para contêiner próprio) ---
+  ueransim:
+    command: ./nr-gnb -c ./config/gnbcfg.yaml
+
+  # --- UE separado: o modem 5G do drone ---
+  ue:
+    container_name: ue
+    image: free5gc/ueransim:${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}
+    command: ./nr-ue -c ./config/uecfg.yaml
+    volumes:
+      - ./config/uecfg.yaml:/ueransim/config/uecfg.yaml
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "/dev/net/tun"
+    networks:
+      privnet:
+        aliases:
+          - ue.free5gc.org
+    depends_on:
+      - ueransim
+      - free5gc-amf
+
+  # --- Drone: PX4 SITL + Gazebo Harmonic, no namespace de rede do UE ---
+  drone:
+    container_name: drone
+    build:
+      context: ${C2_TESTBED_DIR:-..}/images/drone
+    network_mode: "service:ue"      # compartilha uesimtun0 com o UE
+    environment:
+      - GCS_IP=${GCS_IP:-10.100.200.18}   # IP do contêiner gcs na privnet
+      - PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
+      - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
+      - HEADLESS=1
+    cap_add:
+      - NET_ADMIN
+    depends_on:
+      - ue
+    # Sem seção networks: herda do namespace do ue
+
+  # --- GCS: Python + MAVSDK, lado da rede de dados ---
+  gcs:
+    container_name: gcs
+    build:
+      context: ${C2_TESTBED_DIR:-..}/images/gcs
+    networks:
+      privnet:
+        ipv4_address: 10.100.200.18
+        aliases:
+          - gcs.free5gc.org
+    cap_add:
+      - NET_ADMIN               # para ip route add 10.60.0.0/16 via UPF
+    depends_on:
+      - drone
+    # Rotas de volta ao pool dos UEs (um por slice) via UPF; depois fica vivo.
+    command: sh -c "ip route replace 10.60.0.0/16 via 10.100.200.2 && ip route replace 10.61.0.0/16 via 10.100.200.2 && exec sleep infinity"
+
+networks:
+  privnet:
+    external: true
+    name: free5gc-compose_privnet

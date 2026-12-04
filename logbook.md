@@ -179,3 +179,24 @@ feitos à mão. O gnbcfg já estava em arquivo. Os assinantes ficavam só no Mon
 3. `./provision-subscribers.sh --wait` — POST imsi-208930000000001 HTTP 201.
 4. `docker compose restart ue` — PDU Session establishment is successful PSI[1] e PSI[2].
 Nenhum clique no WebConsole.
+
+## 2026-12-04 — Etapa 2 (M2): drone sobre 5G, fumaça MAVSDK
+
+**Resultado:** MAVSDK na GCS recebeu heartbeat e posição (47.397971, 8.546163) e o `arm` foi aceito.
+MAVLink PX4 → GCS chega com origem `10.61.0.1:18570` (IP real do drone, sem NAT) em `10.100.200.18:14550`;
+no `eth0` do contêiner `ue` não passa UDP/14550 em texto claro; o transporte é GTP-U (UDP/2152, gNB 10.100.200.13 → UPF 10.100.200.2).
+
+**Causas dos bloqueios (todas de ambiente, nenhuma de 5G):**
+1. Stack estava parada; arquivos da Etapa 2 estavam fora do repositório (`../compose`, `../images`). Movidos para `c2-testbed/`.
+2. O UE abre **duas** sessões PDU (dois slices): `uesimtun0` = 10.61.0.1 e `uesimtun1` = 10.60.0.2. Os testes antigos miravam 10.60.0.2, mas o PX4 sai por `uesimtun0` (10.61.0.1). Rotas de volta na GCS para as duas faixas (`10.60.0.0/16`, `10.61.0.0/16` via UPF) ficam no `command` do serviço `gcs`.
+3. PX4 1.18: link GCS só vai à rede com `MAV_0_BROADCAST=1` (`PX4_PARAM_MAV_0_BROADCAST`) e destino unicast `mavlink -t $PX4_GCS_IP` (sed no `px4-rc.mavlink` no Dockerfile).
+4. `px4` sem `-d` girava o prompt `pxh>` sem stdin: log de 600 MB em minutos. Agora `px4-gazebo -d </dev/null`.
+5. `mavsdk` v4 quebrou a API `System()`; fixado em `>=3,<4`.
+6. `up.sh`: `lsmod | grep -q` com `pipefail` falhava por SIGPIPE; corrigido.
+
+**Decisões:**
+- NAT: regra `-s 10.60.0.0/15 -d 10.100.200.0/24 -j ACCEPT` antes do MASQUERADE na UPF (aplicada pelo `up.sh`, idempotente). A GCS vê o IP do drone.
+- IP do UE não é fixo (10.60.0.7 → 10.60.0.2). O `entrypoint.sh` lê o IP em tempo de execução.
+- Rota `GCS_IP/32 dev uesimtun0` no drone: o `ue` e a GCS estão na mesma `privnet`; sem ela o tráfego iria pela ponte Docker.
+
+**Pendente M2:** fator de tempo real do Gazebo; linha de base RTT com o drone ligado; teste `down -v` + `up.sh` do zero; `tshark -d udp.port==2152,gtp` mostrando MAVLink dentro do GTP.

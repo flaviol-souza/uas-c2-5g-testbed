@@ -37,3 +37,10 @@ membro pode abrir um contêiner privilegiado e montar `/`, `/lib/modules`, etc.
 Foi assim que os módulos de kernel foram instalados sem sudo. Para um testbed
 de laboratório isso é aceitável. Se o host for compartilhado, combinar com quem
 administra a máquina.
+
+## Etapa 2 (M2)
+| Item | Versão |
+|---|---|
+| PX4 SITL + Gazebo Harmonic | imagem `px4io/px4-sitl-gazebo:v1.18.0` (digest `sha256:3b8c020d54dc23f508e90ba39566611a2606138aface2a6404991648382e1a52`) |
+| Mundo / modelo | `default` / `gz_x500` |
+| MAVSDK-Python | `>=3,<4` (instalado: 3.17.4) |
