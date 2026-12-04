@@ -20,7 +20,12 @@ NET="${2:-4,5,10,11}"
 SIM="${3:-2,3,8,9}"
 DAY="$(date +%Y-%m-%d)"
 "$ROOT/tools/run-meta.sh" --check-ac
-lscpu -e > "$ROOT/results/quiet-session_${DAY}_lscpu.txt"
+# Refuse bad CPU sets BEFORE starting (overlap, missing CPU, physical core split between the sets):
+# otherwise every pinned run would fail and the session would end INCONCLUSIVE after an hour.
+C2_CPUSET_NET="$NET" C2_CPUSET_SIM="$SIM" bash -c "source '$ROOT/compose/env.sh'" \
+  || { echo "### invalid CPU sets (net=$NET sim=$SIM); nothing was run"; exit 1; }
+LSCPU="quiet-session_${DAY}_lscpu.txt"
+lscpu -e > "$ROOT/results/$LSCPU"
 
 log_rc() { echo "### $(date -Is) $1: rc=$2"; }
 
@@ -52,4 +57,13 @@ echo "### $(date -Is) pinning verdict"
 rc=0; python3 "$ROOT/tools/isolation-verdict.py" "$ROOT/results" "iso_${DAY}_off" "iso_${DAY}_on" \
   | tee "iso_${DAY}_verdict.txt" || rc=$?
 log_rc "verdict" "$rc"
+
+# Small outputs that the logbook and the paper cite go to git (data/manifests/); raw data stay in results/.
+MAN="$ROOT/data/manifests"
+for f in "iso_${DAY}_off_aggregate.md" "iso_${DAY}_on_aggregate.md" "iso_${DAY}_verdict.txt" "$LSCPU"; do
+  if [ -f "$f" ]; then cp "$f" "$MAN/" && echo "### copied $f to data/manifests/"; else echo "### missing $f"; fi
+done
+for r in iso_"${DAY}"_off_[0-9]* iso_"${DAY}"_on_[0-9]* "perf_ab_blocks_${DAY}"; do
+  [ -d "$r" ] && "$ROOT/tools/hash-results.sh" "$r" >/dev/null && echo "### manifest for $r"
+done
 echo "### $(date -Is) done"

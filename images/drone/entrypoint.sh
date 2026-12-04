@@ -46,7 +46,7 @@ px4-gazebo -d </dev/null &
 PX4_PID=$!
 
 # 4. C2 telemetry profile (GCS link, UDP 18570 -> GCS:14550).
-#    px4-default: SITL streams (laboratory profile, ~593 kb/s on the uplink); any other name
+#    px4-default: SITL streams (laboratory profile, ~124 kb/s of payload, ~400 kb/s on `ran`); any other name
 #    restarts the link in "custom" mode with only the streams of /tools/telemetry/<profile>.txt (STREAM HZ).
 #    The applied profile is kept in /tmp/telemetry_profile.txt (read by tools/run-meta.sh).
 PROFILE="${C2_TELEMETRY_PROFILE:-waypoints}"

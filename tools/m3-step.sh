@@ -45,7 +45,7 @@ probe() { docker exec gcs python3 /tools/c2probe.py client --dst "$DRONE_IP" --r
 rlf_count() { { docker logs ue 2>&1; docker logs ueransim 2>&1; } | { grep -i -E "lost|rlf|radio link" || true; } | { grep -v -i "authentication" || true; } | wc -l; }
 
 docker exec drone pgrep -f "c2probe.py server" >/dev/null || docker exec -d drone python3 /tools/c2probe.py server
-# No load: stop the MAVLink stream to the GCS (≈ 593 kb/s on the uplink); the probe server keeps running.
+# No load: stop the MAVLink stream to the GCS (default profile `waypoints`: ~1.08 kb/s of payload; `px4-default`: ~124 kb/s of payload, ~400 kb/s on `ran`); the probe server keeps running.
 docker exec drone /opt/px4-gazebo/bin/px4-mavlink stop -u 18570 >/dev/null 2>&1 || true
 sleep 2
 echo "residual uplink on the ran (should be only RLS and the probe): $(docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 5 tcpdump -ni "$GNB_RAN_IF" -q 'ip and not (udp port 4997)' 2>&1 | grep -c 'IP ' || true) non-RLS packets in 5 s" | tee "$OUT/ran_nonrls.txt"
