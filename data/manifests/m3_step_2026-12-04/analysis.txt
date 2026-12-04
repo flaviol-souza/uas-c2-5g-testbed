@@ -1,0 +1,5 @@
+referência (100 Mb/s): n=500 mediana=0.471 ms p99=0.699 ms
+degrau   0.0- 30.0s R=   1000 kb/s  n= 700  RTT mediana=  3.569 p99=  4.013 ms | adicionado=  3.098 ms previsto=  3.136 ms erro= -1.2% OK
+degrau  30.0- 60.0s R=    100 kb/s  n= 700  RTT mediana= 31.824 p99= 37.150 ms | adicionado= 31.353 ms previsto= 31.360 ms erro= -0.0% OK
+degrau  60.0- 90.0s R=   1000 kb/s  n= 700  RTT mediana=  3.576 p99=  4.032 ms | adicionado=  3.105 ms previsto=  3.136 ms erro= -1.0% OK
+perdas da sonda no trace: 0

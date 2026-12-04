@@ -1,0 +1,5 @@
+enviados=2450 recebidos=2450 perda=0.00% taxa_pedida=25.0Hz tamanho=100B dst=10.61.0.1
+ENVIO: duracao=97.96s taxa_obtida=25.000Hz desvio=0.00% intervalo p50=39.999 p99=40.070 ms | atraso_do_agendamento p99=0.158 max=0.228 ms
+RTT         ms  min=3.466 p50=3.622 p99=37.032 p99.9=47.282 max=49.295
+GCS->drone  ms  min=1.742 p50=1.840 p99=16.051 p99.9=31.439 max=33.433
+drone->GCS  ms  min=1.704 p50=1.775 p99=21.105 p99.9=21.204 max=21.283

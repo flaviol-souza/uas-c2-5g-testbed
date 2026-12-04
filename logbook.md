@@ -343,3 +343,27 @@ Pontos a tratar no projeto, levantados na revisão do desenho:
 
 **Novo nos metadados (`tools/run-meta.sh`):** `ac_power` (tomada/bateria, via `/sys/class/power_supply`), temperatura das zonas térmicas e frequência real da CPU (média/máx.), gravadas no início (`meta.txt`) e no fim (`meta_fim*.txt`). Regra: **medir sempre na tomada**; `perf-ab.sh` e `m2-crosscheck.sh` recusam rodar na bateria (`--check-ac`). Registrada em `docs/DATA.md`.
 **Alerta térmico:** logo após o `down.sh`, com o stack parado, as zonas térmicas marcavam 87–88 °C (`x86_pkg_temp` 87 °C) e a frequência média 4,2 GHz (ac_power=online). Temperatura nessa faixa em repouso é alta e pode causar limitação térmica sob carga; comparar `meta.txt` e `meta_fim*.txt` nas próximas medições.
+
+## 2026-12-04 — M3: rádio abstrato no enlace ran do gNB (uma célula, sem carga)
+**Desenho:** compose, sem Containernet. Célula = classe HTB no enlace `ran` do gNB; folha `netem rate R limit 50` (serialização e fila; HTB sozinho não atrasa pacote isolado). Downlink na saída de `eth0` (ran) do gNB; uplink na entrada, redirecionado (mirred) para `ifb0`. Filtros u32 só para RLS (UDP/4997) do/para o IP do UE na ran. N3 (privnet) e UPF sem tc. Controlador `tools/cellctl.py` (contêiner `cell`, netns do gNB), Δt = 100 ms, auto-verificado (sai com 3 se a taxa de atualização desviar >5%). Módulos ifb, sch_htb, sch_netem, cls_u32, act_mirred, sch_ingress carregados por `host/load-modules.sh`.
+
+**Números do RLS lidos no código** (UERANSIM master `4f45e18f`, o binário da imagem reporta v3.3.0): `src/ue/rls/udp_task.cpp` linhas 21-23 e `src/gnb/rls/udp_task.cpp` linhas 23-25: `LOOP_PERIOD = 1000` ms (heartbeat a cada 1 s), `RECEIVE_TIMEOUT = 200` ms, `HEARTBEAT_THRESHOLD = 2000` ms (célula perdida após 2 s sem ack). Formato da PDU: `src/lib/rls/rls_pdu.cpp` (`EncodeRlsMessage`). Conta de sobrecarga e previsão em `tools/overhead.md`, escrita ANTES do teste formal. Piso de taxa 100 kb/s com fila de 50 pacotes (backlog máx. 0,78 s < 2 s).
+
+**Achados no desenvolvimento** (revisão 1 do modelo, registrada antes do teste formal):
+1. O uplink não carrega ack de PDU: o modelo é `RTT_added = 2 × 196 B × 8 / R`.
+2. Pane de ~100 ms uma vez por segundo no uplink: o filtro casava todo pacote do IP do UE, e o drone compartilha o netns do UE; a descoberta multicast do Gazebo (239.255.0.7, ~67 pkt/s) enchia a fila. Correção: filtro só UDP/4997 e `GZ_IP=127.0.0.1` no drone. O `check.sh` agora confere que a ran só carrega RLS.
+3. A telemetria MAVLink do PX4 mede ~593 kb/s e 445 pkt/s no uplink: satura 1 Mb/s e 100 kb/s. O teste "sem carga" para o link MAVLink da GCS (`px4-mavlink stop -u 18570`); no M4 esse fluxo é carga real.
+4. O pyroute2 0.9.5 devolve ERANGE (34) em qualquer mudança de taxa do netem (change/replace, com e sem limit/delay); a CLI do `tc` funciona. O controlador usa a CLI; chamada p99 = 2,8 ms, dentro de Δt = 100 ms. O pyroute2 saiu da imagem.
+5. `cellctl setup` não era idempotente (`replace` do HTB falha se a árvore existe). Agora limpa antes.
+
+**Teste formal** (`tools/m3-step.sh`, run `m3_step_2026-12-04`; trace 1 Mb/s → 100 kb/s → 1 Mb/s, 30 s cada; referência a 100 Mb/s no mesmo boot, mediana 0,471 ms; sonda 25,000 Hz, 2450 envios, 0 perdas; controlador 10,000 Hz, 900 ticks, atraso do tick p99 0,12 ms; fila 50 pacotes; ac_power=online; perf_mode=not_applied; nenhuma linha de falha de enlace de rádio no UE e no gNB):
+
+| Degrau | R | previsto | medido (mediana − ref.) | erro |
+|---|---|---|---|---|
+| 0–30 s | 1 Mb/s | 3,136 ms | 3,098 ms | −1,2% |
+| 30–60 s | 100 kb/s | 31,360 ms | 31,353 ms | −0,0% |
+| 60–90 s | 1 Mb/s | 3,136 ms | 3,105 ms | −1,0% |
+
+Tolerância combinada ±10%: os três degraus passam. A captura da ran confirma a ausência de ack de PDU. Linha secundária a ~37 ms no degrau baixo = espera atrás do heartbeat (5,4 ms a 100 kb/s). Gráfico: `results/m3_step_2026-12-04/rtt_vs_trace.png` (na release de dados).
+
+**M3 pronto** pelos critérios: o RTT acompanha o trace onde ele manda, dentro de ±10%; nenhum RLF; metadados com modo de energia, alimentação, temperatura, taxa de atualização obtida e tamanho da fila. **Limitações:** uma célula só, sem carga, uma execução; o H0 (troca de filtro entre classes com descarte em T_HO) não foi implementado; a telemetria do PX4 foi desligada, e no M4 ela precisa entrar como carga.

@@ -39,5 +39,5 @@ if [ "$PURGE" -eq 1 ]; then
 fi
 dc down "${ARGS[@]}"
 
-LEFT=$(docker ps -a --format '{{.Names}}' | grep -x -E 'ue|drone|gcs|upf|amf|smf|ueransim' || true)
+LEFT=$(docker ps -a --format '{{.Names}}' | grep -x -E 'ue|drone|gcs|cell|upf|amf|smf|ueransim' || true)
 [ -z "$LEFT" ] && echo "OK: nenhum contêiner do testbed restante." || { echo "ATENÇÃO, restam: $LEFT"; exit 1; }

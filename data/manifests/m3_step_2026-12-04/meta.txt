@@ -1,0 +1,30 @@
+date=2026-12-04T11:51:06-03:00
+uptime= 11:51:06 up 18:59,  1 user,  load average: 1,82, 2,00, 1,86
+git_commit=3b39f9c03f5792cc97e3a0a094c24cdc58f5fe20
+git_dirty=12
+kernel=6.8.0-149-generic
+image_free5gc-compose-drone=sha256:9aa718aa54feb9a3d0b321e20b30e602aea905e8dd3dea37ec460088303fee80
+image_free5gc-compose-gcs=sha256:715db241c20e9d12bcafe8999419a8ac2e89ddb9f486e30c2695a5703167bfba
+--- power / thermal (início)
+thermal_thermal_zone0_acpitz_mC=89000
+thermal_thermal_zone1_acpitz_mC=89000
+thermal_thermal_zone2_pch_cometlake_mC=68000
+thermal_thermal_zone3_iwlwifi_1_mC=55000
+thermal_thermal_zone4_x86_pkg_temp_mC=85000
+cpu_cur_freq_kHz mean=4080031 max=4200017 cpus=12
+ac_power=online
+--- cpu power
+cpu_model=Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz
+scaling_driver=intel_pstate
+governor=powersave x12 
+intel_pstate_status=active
+no_turbo=0
+platform_profile=n/d
+cpuidle_driver=intel_idle cpuidle_governor=menu
+cstate_state0=POLL latency_us=0 disabled=0
+cstate_state1=C1_ACPI latency_us=1 disabled=0
+cstate_state2=C2_ACPI latency_us=151 disabled=0
+cstate_state3=C3_ACPI latency_us=1034 disabled=0
+perf_mode=not_applied
+queue_limit_pkts=50
+trace=step_1M_100k_1M.csv dt=0.1s

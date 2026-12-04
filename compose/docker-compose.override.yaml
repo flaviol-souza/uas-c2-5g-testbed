@@ -103,6 +103,7 @@ services:
       - PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
       - HEADLESS=1
+      - GZ_IP=127.0.0.1             # transporte do Gazebo só local: sem multicast pela rede `ran`
     volumes:
       - ${C2_TESTBED_DIR:-..}/tools:/tools:ro
     cap_add:
@@ -110,6 +111,21 @@ services:
     logging: *log
     depends_on:
       - ue
+
+  # --- Controlador de células (M3): aplica o tc no enlace `ran`, no netns do gNB ---
+  cell:
+    container_name: cell
+    build:
+      context: ${C2_TESTBED_DIR:-..}/images/cell
+    network_mode: "service:ueransim"
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ${C2_TESTBED_DIR:-..}/tools:/tools:ro
+      - ${C2_TESTBED_DIR:-..}/results:/results
+    logging: *log
+    depends_on:
+      - ueransim
 
   # --- GCS: Python + MAVSDK, só na rede de dados (N6) ---
   gcs:

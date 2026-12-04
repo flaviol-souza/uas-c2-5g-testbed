@@ -34,6 +34,6 @@ fi
 
 # Fase 3: UE, drone, GCS
 if [ "${C2_CORE_ONLY:-0}" != "1" ]; then
-  dc up -d --build ue drone gcs
+  dc up -d --build cell ue drone gcs
 fi
 dc ps

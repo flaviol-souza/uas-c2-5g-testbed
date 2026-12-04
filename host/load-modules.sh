@@ -28,6 +28,17 @@ else
   echo "sctp: $(lsmod | grep '^sctp' | awk '{print $1, $2}')"
 fi
 
+# --- módulos de tc usados pelo rádio abstrato (M3): ifb, htb, netem, u32, mirred, ingress ---
+TC_MODULES="ifb sch_htb sch_netem cls_u32 act_mirred sch_ingress"
+for m in $TC_MODULES; do
+  if lsmod | grep "^$m " >/dev/null; then
+    echo "$m: já carregado"
+  else
+    docker run --rm --privileged -v /lib/modules:/lib/modules "$HOST_TOOLS_IMAGE" modprobe "$m"
+    echo "$m: carregado"
+  fi
+done
+
 # --- gtp5g ---
 if lsmod | grep '^gtp5g' >/dev/null; then
   echo "gtp5g: já carregado"

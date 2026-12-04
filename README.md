@@ -4,7 +4,7 @@ A reproducible 5G testbed for **command-and-control (C2) of BVLOS drones**, buil
 
 A simulated drone (PX4 SITL + Gazebo) talks to a ground control station (GCS) **only through a real 5G core** (free5GC) and a simulated RAN (UERANSIM). The testbed measures how C2 latency behaves in that network. The measurements feed the thesis contributions on C2 delay under background load, QoS/handover thresholds (θ₁, θ₂), and flight-plan-driven network preparation.
 
-> **Status:** Milestone M2 closed (drone over 5G, MAVLink inside GTP-U, application-level latency probe cross-checked against MAVLink TIMESYNC). Next: M3 (Containernet topology and abstract radio). Work advances one stage at a time; see [`logbook.md`](logbook.md).
+> **Status:** Milestone M2 closed (drone over 5G, MAVLink inside GTP-U, application-level latency probe cross-checked against MAVLink TIMESYNC). M3 closed (abstract radio on the gNB `ran` link, validated with a capacity step trace). Next: M4. Work advances one stage at a time; see [`logbook.md`](logbook.md).
 
 ## Architecture
 
@@ -169,6 +169,12 @@ Both instruments follow the injected delay to within 0.04 ms, and TIMESYNC sits 
 
 `tools/pcap-mavlink-summary.sh` decodes the capture of that run: 20 502 GTP-U packets on two TEIDs; inner flow `10.61.0.1:18570 → 10.100.201.18:14550` with 17 502 packets, all starting with `0xfd` (MAVLink v2) and decoding to `ATTITUDE`, `LOCAL_POSITION_NED`, `GLOBAL_POSITION_INT`, `TIMESYNC` and others. The `tshark` in the GCS image (4.4.19) has no MAVLink dissector, so it decodes GTP and the inner UDP, and `pymavlink` decodes the MAVLink payload.
 
+### Abstract radio (M3)
+
+One cell is one HTB class on the gNB's `ran` link, with a `netem rate R limit N` leaf that models serialization and queueing. Downlink is shaped on egress of the gNB `ran` interface, uplink on ingress through `ifb0`. Only RLS (UDP/4997) is shaped; N3 and the UPF are never shaped (`check.sh` verifies this). `tools/cellctl.py` runs in the `cell` container, in the gNB network namespace, and follows a capacity trace every 100 ms.
+
+The overhead arithmetic and the prediction are in [`tools/overhead.md`](tools/overhead.md). Step test `tools/m3-step.sh` (1 Mb/s → 100 kb/s → 1 Mb/s): predicted added RTT 3.136 / 31.360 / 3.136 ms, measured 3.098 / 31.353 / 3.105 ms (error −1.2 / −0.0 / −1.0%), no radio link failure.
+
 ## Data
 
 Raw data (CSV, pcap) is not in git. Manifests with SHA-256 are in `data/manifests/`; raw files are GitHub Release assets. See [`docs/DATA.md`](docs/DATA.md).
@@ -191,7 +197,7 @@ Copy `compose/subscribers/drone-001.json`, then change `ueId`, `permanentKeyValu
 | M0 | Host and repository | done |
 | M1 | free5GC core and first UE | done |
 | M2 | Drone over 5G, MAVLink in GTP-U, KPI probe | **done** |
-| M3 | Containernet topology, abstract radio with `tc` | next |
+| M3 | Abstract radio: `tc` HTB + netem on the gNB `ran` link (compose, no Containernet) | **done** (one cell, no load) |
 | M4 | Cells, background load, handover | planned |
 | M5 | θ₁: edge agent requests QoS | planned |
 | M6 | θ₂: cell controller switches cells | planned |

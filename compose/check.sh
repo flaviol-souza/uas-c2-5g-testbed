@@ -14,7 +14,7 @@ ok()   { echo "  [ok]   $*"; }
 fail() { echo "  [FAIL] $*"; FAIL=1; }
 
 echo "=== M1: núcleo ==="
-EXPECTED="mongodb nrf udr udm ausf nssf pcf chf amf smf upf webui ueransim ue drone gcs"
+EXPECTED="mongodb nrf udr udm ausf nssf pcf chf amf smf upf webui ueransim cell ue drone gcs"
 for c in $EXPECTED; do
   st=$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$c" 2>/dev/null || echo "ausente 0")
   [ "$st" = "running 0" ] || fail "contêiner $c: $st (esperado: running 0)"
@@ -56,6 +56,17 @@ n() { grep -c ' IP ' "$CAPDIR/$1" || true; }
 [ "$(n ue_tun)" -gt 0 ]  && ok "MAVLink na $C2_IF: $(n ue_tun) pacotes" || fail "sem MAVLink na ${C2_IF:-tun}"
 [ "$(n gtp)" -gt 0 ]     && ok "GTP-U (2152) no host: $(n gtp) pacotes" || fail "sem GTP-U"
 rm -rf "$CAPDIR"
+
+echo "=== M3: rádio abstrato só no enlace ran ==="
+RAN_IF=$(docker exec ueransim ip -4 -o addr show | awk 'index($4,"10.100.202.")==1 {print $2; exit}')
+CORE_IF=$(docker exec ueransim ip -4 -o addr show | awk 'index($4,"10.100.200.")==1 {print $2; exit}')
+SHAPED=$(docker exec ueransim tc qdisc show | awk '$2 ~ /^(htb|netem|tbf)$/ {print $5}' | sort -u | tr '\n' ' ')
+BAD=""; for d in $SHAPED; do [ "$d" = "$RAN_IF" ] || [ "$d" = "ifb0" ] || BAD="$BAD $d"; done
+[ -z "$BAD" ] && ok "tc no gNB só em ${RAN_IF} (ran) e ifb0: [${SHAPED:-nenhum}]" || fail "tc fora do enlace ran no gNB:$BAD"
+docker exec ueransim tc qdisc show dev "$CORE_IF" | grep -q -E "htb|netem|tbf" && fail "N3 ($CORE_IF, privnet) está moldado" || ok "N3 ($CORE_IF, privnet) sem tc"
+docker exec upf tc qdisc show 2>/dev/null | grep -q -E "htb|netem|tbf" && fail "UPF com tc" || ok "UPF sem tc"
+NONRLS=$(docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 4 tcpdump -ni "$RAN_IF" -q 'ip and not (udp port 4997)' 2>/dev/null | grep -c ' IP ' || true)
+[ "$NONRLS" -eq 0 ] && ok "enlace ran só com RLS (0 pacotes IP não-RLS em 4 s)" || fail "$NONRLS pacotes IP não-RLS na ran (ex.: multicast do Gazebo)"
 
 echo "=== Modo de energia da CPU ==="
 if "$C2_ROOT/host/perf-mode.sh" verify >/dev/null 2>&1; then ok "performance e C-states profundos desligados"
