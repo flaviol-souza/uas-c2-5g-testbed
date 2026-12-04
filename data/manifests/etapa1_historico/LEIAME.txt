@@ -1,0 +1,2 @@
+Dado HISTORICO da Etapa 1: ICMP (ping -I uesimtun0), topologia de rede unica (privnet), 3000 amostras a 0,2 s, destino gcs-probe.
+NAO e comparavel com o c2probe (camada de aplicacao, topologia ran/privnet/dn). Mantido apenas como registro.

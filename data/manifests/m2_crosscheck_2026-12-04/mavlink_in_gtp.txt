@@ -1,0 +1,23 @@
+# pcap: results/m2_crosscheck_2026-12-04/gtp_mavlink.pcap
+# tshark: TShark (Wireshark) 4.4.19.
+## TEIDs (pacotes GTP-U por TEID)
+   2008 0x00000002
+  18494 0x00000006
+## fluxos internos (ip origem/destino, portas UDP internas)
+  17502 10.61.0.1	10.100.201.18	18570	14550
+   1000 10.61.0.1	10.100.201.18	14999	40274
+   1000 10.100.201.18	10.61.0.1	40274	14999
+   1000 10.100.201.18	10.61.0.1	14550	18570
+## MAVLink decodificado do payload interno (drone -> GCS, UDP/14550)
+pacotes internos para :14550 = 17502; primeiro byte (0xfd = MAVLink v2): {'0xfd': 17502}
+mensagens decodificadas = 17502
+    2205 ATTITUDE
+    2203 ATTITUDE_TARGET
+    2203 ATTITUDE_QUATERNION
+    2203 LOCAL_POSITION_NED
+    2203 POSITION_TARGET_LOCAL_NED
+    2203 SERVO_OUTPUT_RAW
+    2202 GLOBAL_POSITION_INT
+    1000 TIMESYNC
+     220 GPS_RAW_INT
+     176 VFR_HUD

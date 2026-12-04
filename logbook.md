@@ -286,3 +286,31 @@ bad752f875b487218c21868fd591f2dc51e44d56143af9694f37b552dd273ee0  m2_baseline_20
 - `provision-subscribers.sh`: o contador de falhas funciona sob `set -e`; só 404 significa "ainda não existe".
 - `load-modules.sh`: `lsmod | grep -q` trocado; `uecfg.yaml` sem `127.0.0.1` e sem `default-nssai`.
 - ShellCheck (`-S warning`) limpo e em GitHub Action (`.github/workflows/shellcheck.yml`).
+
+## 2026-12-04 — M2 fechado: verificação cruzada, pcap, política de dados
+**Verificação cruzada sonda × C2 real** (`tools/m2-crosscheck.sh`, run `m2_crosscheck_2026-12-04`; 25 Hz, 40 s por fase; taxa obtida 25,000 Hz nas 4 medições; 0 perdas; 1000 amostras cada). A sonda (`c2probe`, 100 B) e o MAVLink TIMESYNC (PX4 devolve o `ts1` recebido) rodaram JUNTOS, pelo mesmo caminho 5G:
+
+| Fase | c2probe RTT p50 / p99 | TIMESYNC RTT p50 / p99 |
+|---|---|---|
+| A: sem perturbação | 0,294 / 0,496 ms | 0,364 / 0,521 ms |
+| B: +10 ms (`tc netem` na `uesimtun1`) | 10,364 / 10,462 ms | 10,394 / 10,551 ms |
+| deslocamento A→B (p50) | +10,070 ms | +10,030 ms |
+
+Os dois instrumentos seguem o atraso injetado com diferença <0,04 ms; o TIMESYNC fica 0,03–0,07 ms acima da sonda (processamento no PX4). O netem foi removido ao fim (qdisc voltou a `fq_codel`, o padrão). Este experimento usa `tc` só para validar o instrumento; o rádio abstrato continua sendo assunto do M3.
+
+**GTP-U decodificado** (`results/m2_crosscheck_2026-12-04/gtp_mavlink.pcap`, capturado no bridge do núcleo, fase A): 20 502 pacotes GTP-U em 2 TEIDs (0x2 e 0x6). Fluxo interno `10.61.0.1:18570 → 10.100.201.18:14550`: 17 502 pacotes, todos com primeiro byte `0xfd` (MAVLink v2), decodificados em ATTITUDE, LOCAL_POSITION_NED, GLOBAL_POSITION_INT, SERVO_OUTPUT_RAW, TIMESYNC e outras. Observação: o tshark 4.4.19 da imagem da GCS não tem dissector MAVLink; ele decodifica o GTP e o UDP interno (`-d udp.port==2152,gtp`), e o `pymavlink` decodifica o payload (`tools/pcap-mavlink-summary.sh`).
+
+**Política de dados** (`docs/DATA.md`): manifestos (SHA-256, metadados, resumos) em `data/manifests/` no git; dados brutos em GitHub Release por marco (`data-m2`); Zenodo na publicação. `compose/baseline_rtt_etapa1.txt` saiu do working tree e foi para `results/etapa1_historico/` (marcado histórico: ICMP, rede única, não comparável); ele continua no histórico do git anterior a este commit (histórico não reescrito). SHA-256 dos pacotes para a release (criação da release: por quem tem `gh` autenticado):
+
+```
+19830ed06fb3f87f44a8bb7ba7ee6e900f4aed753f351cb20f07ff0128358111  data-m2-baseline.tar.gz
+ca9b7e5e35801260ef50ddbeb3a9be3ce3e3f1d31b0dc55dd2162ac6d54e8517  data-m2-crosscheck.tar.gz
+dc229469d614cd6d57befe96427e19fead0ede72010f288ba0541bd86431d412  data-m2-etapa1-historico.tar.gz
+e48718e4150a3c840d79ffc70f1076ef95310a77a88377168e853dcbb8f7900f  data-m2-invalido-rajada.tar.gz
+```
+
+**Pacotes apt/pip das imagens:** digests das imagens base fixados; versões dos pacotes não. Em vez de fixar versão por versão, `tools/image-manifest.sh` grava `dpkg-query -W` e `pip freeze` de cada imagem em `data/manifests/images/` para comparar se um rebuild mudar algo.
+
+**Nota sobre o `uecfg.yaml`:** a limpeza (remoção do `127.0.0.1` em `gnbSearchList` e do `default-nssai`) foi feita depois da Etapa 1 e não afeta nenhum resultado em uso: os dados da Etapa 1 são históricos e as medições do M2 foram feitas já com o arquivo limpo (`check.sh` com as 2 sessões PDU).
+
+**M2 fechado.** Critérios: (1) heartbeat, posição e arm pela GCS; (2) MAVLink dentro do GTP-U, decodificado; (3) linha de base válida anotada (25 Hz, 200 s, auto-verificada, calibrada por loopback); (4) fator de tempo real ≈ 1 (0,988–1,008); mais isolamento por topologia testado ativamente. Limitação conhecida: p99.9 com 5000 amostras repousa em 5 pontos; uma execução de ≥30 000 amostras fica para quando for citar caudas na tese.

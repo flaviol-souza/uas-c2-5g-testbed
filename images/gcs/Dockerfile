@@ -12,7 +12,7 @@ RUN apt-get update -qq && apt-get install -y --no-install-recommends \
         iputils-ping \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir mavsdk==3.17.4  # v4 mudou a API (System() não é mais construível)
+RUN pip install --no-cache-dir mavsdk==3.17.4 pymavlink==2.4.50  # mavsdk v4 mudou a API; pymavlink: verificação cruzada TIMESYNC
 
 WORKDIR /gcs
 COPY smoke_test.py /gcs/smoke_test.py

@@ -1,0 +1,6 @@
+== CALIBRACAO loopback (mesmo namespace, sem 5G), 100B 25Hz 200s
+enviados=5000 recebidos=5000 perda=0.00% taxa_pedida=25.0Hz tamanho=100B dst=127.0.0.1
+ENVIO: duracao=199.96s taxa_obtida=25.000Hz desvio=0.00% intervalo p50=40.000 p99=40.030 ms | atraso_do_agendamento p99=0.113 max=0.926 ms
+RTT         ms  min=0.056 p50=0.068 p99=0.122 p99.9=0.251 max=2.117
+GCS->drone  ms  min=0.029 p50=0.036 p99=0.065 p99.9=0.140 max=1.423
+drone->GCS  ms  min=0.022 p50=0.026 p99=0.049 p99.9=0.114 max=0.687

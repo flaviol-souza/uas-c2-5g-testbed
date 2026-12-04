@@ -1,0 +1,7 @@
+real_time_factor: 0.91257445466832021
+real_time_factor: 1.1051769250109826
+real_time_factor: 1.0009884761201686
+real_time_factor: 0.99922984359804679
+real_time_factor: 0.999661114882055
+real_time_factor: 0.999984750232559
+real_time_factor: 1.0002390571346551

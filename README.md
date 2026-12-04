@@ -4,7 +4,7 @@ A reproducible 5G testbed for **command-and-control (C2) of BVLOS drones**, buil
 
 A simulated drone (PX4 SITL + Gazebo) talks to a ground control station (GCS) **only through a real 5G core** (free5GC) and a simulated RAN (UERANSIM). The testbed measures how C2 latency behaves in that network. The measurements feed the thesis contributions on C2 delay under background load, QoS/handover thresholds (θ₁, θ₂), and flight-plan-driven network preparation.
 
-> **Status:** Milestone M2 done (drone over 5G, MAVLink inside GTP-U, application-level latency probe). Next: M3 (Containernet topology and abstract radio). Work advances one stage at a time; see [`logbook.md`](logbook.md).
+> **Status:** Milestone M2 closed (drone over 5G, MAVLink inside GTP-U, application-level latency probe cross-checked against MAVLink TIMESYNC). Next: M3 (Containernet topology and abstract radio). Work advances one stage at a time; see [`logbook.md`](logbook.md).
 
 ## Architecture
 
@@ -59,14 +59,14 @@ uas-c2-5g-testbed/
 │   ├── subscribers/*.json             one file per drone (subscription, slices, SM policy)
 │   ├── provision-subscribers.sh       creates subscribers through the WebUI REST API
 │   ├── up.sh  down.sh  check.sh       start, stop and test the testbed
-│   └── baseline_rtt_etapa1.txt        raw ICMP baseline from stage 1
 ├── images/
 │   ├── drone/                  PX4 v1.18.0 SITL + Gazebo Harmonic, headless
 │   └── gcs/                    Python + MAVSDK (<4), tcpdump, iproute2
-├── tools/c2probe.py            application-level C2 latency probe (the thesis KPI)
+├── tools/                      c2probe.py (the thesis KPI), timesync_check.py, m2-crosscheck.sh, data scripts
+├── data/manifests/             SHA-256 manifests, run metadata, image package lists (in git)
 ├── third_party/free5gc-compose git submodule, pinned to v4.3.0 (never edited)
-├── docs/                       project plan and execution roadmap
-├── results/                    measurement output (git-ignored)
+├── docs/                       project plan, execution roadmap, DATA.md (data policy)
+├── results/                    raw measurement output (git-ignored; published as GitHub Release assets)
 ├── VERSIONS.md                 pinned versions and commits
 └── logbook.md                  dated lab notebook: decisions, problems, measurements
 ```
@@ -151,6 +151,24 @@ Baseline of the current topology (no tc, no background load, PX4 + Gazebo runnin
 
 p99.9 over 5000 samples rests on 5 points; use 30 000 samples or more before quoting it. The Gazebo real-time factor, sampled every 10 s during the three runs, stayed between 0.988 and 1.008. Raw data and SHA-256 sums are listed in `logbook.md`. An earlier baseline was measured in a burst, not at 25 Hz; see the correction in the logbook.
 
+### Cross-check against the real C2 (M2 closing)
+
+`tools/m2-crosscheck.sh` runs `c2probe` and MAVLink `TIMESYNC` (PX4 answers with the timestamp it received) **at the same time**, both at 25 Hz, over the same 5G path. Phase B adds 10 ms with `tc netem` on the UE's C2 tunnel and always removes it afterwards.
+
+| Phase | c2probe RTT p50 / p99 | MAVLink TIMESYNC RTT p50 / p99 |
+|---|---|---|
+| A: no perturbation | 0.294 / 0.496 ms | 0.364 / 0.521 ms |
+| B: +10 ms netem | 10.364 / 10.462 ms | 10.394 / 10.551 ms |
+| shift A→B (p50) | +10.070 ms | +10.030 ms |
+
+Both instruments follow the injected delay to within 0.04 ms, and TIMESYNC sits about 0.03–0.07 ms above the probe (PX4 processing). The probe measures what the C2 sees.
+
+`tools/pcap-mavlink-summary.sh` decodes the capture of that run: 20 502 GTP-U packets on two TEIDs; inner flow `10.61.0.1:18570 → 10.100.201.18:14550` with 17 502 packets, all starting with `0xfd` (MAVLink v2) and decoding to `ATTITUDE`, `LOCAL_POSITION_NED`, `GLOBAL_POSITION_INT`, `TIMESYNC` and others. The `tshark` in the GCS image (4.4.19) has no MAVLink dissector, so it decodes GTP and the inner UDP, and `pymavlink` decodes the MAVLink payload.
+
+## Data
+
+Raw data (CSV, pcap) is not in git. Manifests with SHA-256 are in `data/manifests/`; raw files are GitHub Release assets. See [`docs/DATA.md`](docs/DATA.md).
+
 ## Adding a drone
 
 Copy `compose/subscribers/drone-001.json`, then change `ueId`, `permanentKeyValue`, `opcValue` and `gpsis`. Run `compose/provision-subscribers.sh`. Subscribers live in versioned files, never only in the MongoDB.
@@ -168,7 +186,7 @@ Copy `compose/subscribers/drone-001.json`, then change `ueId`, `permanentKeyValu
 |---|---|---|
 | M0 | Host and repository | done |
 | M1 | free5GC core and first UE | done |
-| M2 | Drone over 5G, MAVLink in GTP-U, KPI probe | done (pending: MAVLink TIMESYNC cross-check, `tshark` GTP dissection) |
+| M2 | Drone over 5G, MAVLink in GTP-U, KPI probe | **done** |
 | M3 | Containernet topology, abstract radio with `tc` | next |
 | M4 | Cells, background load, handover | planned |
 | M5 | θ₁: edge agent requests QoS | planned |

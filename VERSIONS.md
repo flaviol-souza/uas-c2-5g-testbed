@@ -43,4 +43,14 @@ administra a máquina.
 |---|---|
 | PX4 SITL + Gazebo Harmonic | imagem `px4io/px4-sitl-gazebo:v1.18.0` (digest `sha256:3b8c020d54dc23f508e90ba39566611a2606138aface2a6404991648382e1a52`) |
 | Mundo / modelo | `default` / `gz_x500` |
-| MAVSDK-Python | `>=3,<4` (instalado: 3.17.4) |
+| MAVSDK-Python | `==3.17.4` (fixo; a v4 mudou a API) |
+
+## Etapa 2 (M2) — ferramentas e imagens
+
+| Componente | Versão | Observação |
+| --- | --- | --- |
+| pymavlink | 2.4.50 | imagem da GCS: verificação cruzada TIMESYNC e decodificação do pcap |
+| tshark | 4.4.19 | pacote Debian na imagem da GCS; sem dissector MAVLink |
+| Imagem base da GCS | `python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` | |
+| Imagem base dos scripts de host | `ubuntu:22.04@sha256:1ec65b2719518e27d4d25f104d93f9fac60dc437f81452302406825c46fcc9cb` | imagem local `c2-host-tools:1` |
+| Pacotes apt/pip das imagens | não fixados por versão | listas gravadas em `data/manifests/images/` (`tools/image-manifest.sh`) |

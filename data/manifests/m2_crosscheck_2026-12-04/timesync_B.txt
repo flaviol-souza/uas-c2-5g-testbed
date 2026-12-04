@@ -1,0 +1,4 @@
+[timesync] aguardando heartbeat do PX4...
+[timesync] PX4 sys=1 comp=0
+TIMESYNC enviados=1000 respostas=1000 perda=0.00% taxa_obtida=25.000Hz desvio=0.00% duracao=39.96s
+RTT MAVLink ms  min=10.312 p50=10.394 p99=10.551 max=10.982
