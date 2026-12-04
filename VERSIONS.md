@@ -13,8 +13,8 @@ Toda mudança de versão entra aqui E no `logbook.md`. Atualizar só de propósi
 | Docker Compose | v5.3.1 | — | plugin v2 |
 | free5GC (free5gc-compose) | v4.3.0 | 887b9a139643715190cc481df0654e84256ecbe7 | imagens `free5gc/*:v4.3.0`; gtp5g 0.9.5 é a única versão suportada pela UPF |
 | UERANSIM (imagem do compose) | v4.3.0 | — (imagem `free5gc/ueransim:v4.3.0`) | gNB e UE em contêineres separados |
-| PX4 SITL | A FIXAR na Etapa 3 | — | |
-| Gazebo | A FIXAR na Etapa 3 | — | |
+| PX4 SITL | v1.18.0 | — | imagem `px4io/px4-sitl-gazebo:v1.18.0` (digest na seção Etapa 2 abaixo) |
+| Gazebo | Harmonic (8.15.0) | — | incluído na imagem do PX4; mundo `default`, modelo `gz_x500` |
 
 ## Nota de carregamento dos módulos (importante para reprodutibilidade)
 
