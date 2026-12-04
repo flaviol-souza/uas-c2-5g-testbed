@@ -200,3 +200,35 @@ no `eth0` do contêiner `ue` não passa UDP/14550 em texto claro; o transporte �
 - Rota `GCS_IP/32 dev uesimtun0` no drone: o `ue` e a GCS estão na mesma `privnet`; sem ela o tráfego iria pela ponte Docker.
 
 **Pendente M2:** fator de tempo real do Gazebo; linha de base RTT com o drone ligado; teste `down -v` + `up.sh` do zero; `tshark -d udp.port==2152,gtp` mostrando MAVLink dentro do GTP.
+
+## 2026-12-04 (tarde) — M2: topologia em 3 redes, KPI de aplicação, sessões PDU
+
+**1. Isolamento por topologia (substitui a rota /32 como garantia).** Redes: `ran` (ue + gNB, interna), `privnet` (núcleo + UPF + gNB), `dn` (UPF + gcs, interna, 10.100.201.0/24). O `ue` e a `gcs` não compartilham nenhuma rede Docker; sem 5G não há caminho. A rota `GCS/32 dev <tun do C2>` continua no entrypoint, agora sem `|| true` (o drone não sobe se falhar). `check.sh` testa: ausência de rede comum, ping forçado pela eth0 não chega à GCS, nenhum UDP 14550/18570 na eth0 do ue, MAVLink presente na tun do C2 e GTP-U na 2152. Teste do zero (`down.sh --volumes` + `up.sh`, sem cliques): TUDO OK.
+  - `ip route get X oif eth0` NÃO serve de teste: o kernel aceita `oif` sem rota e responde "dev eth0". Por isso o teste é ativo (ping -I eth0).
+  - `up.sh` agora sobe em 3 fases (núcleo; NAT+assinantes; ue/drone/gcs). Antes, o UE subia sem assinante e a PDU session só saía após retransmissões T3580 (~16–30 s).
+
+**2. Nome da interface não é estável.** Neste boot o C2 caiu em `uesimtun1` (no anterior, `uesimtun0`): depende de qual PDU session sobe primeiro. O drone escolhe a interface pelo IP do pool do C2 (`C2_POOL_PREFIX=10.61.`), nunca pelo nome.
+
+**3. Sessões PDU (deliberado).** UE com duas sessões, DNN `internet` nas duas:
+
+| Sessão | S-NSSAI | Pool | Uso |
+|---|---|---|---|
+| PSI 2 | SST 1, SD 112233 | 10.61.0.0/16 | **C2** (MAVLink e sonda) |
+| PSI 1 | SST 1, SD 010203 | 10.60.0.0/16 | payload (livre; candidata a vídeo/carga) |
+
+A QoS da tese será pedida por sessão, então o C2 fica sempre na SD 112233. (Mapeamento por `smfcfg.yaml`, `pools` por S-NSSAI.)
+
+**4. Definição do KPI (nível de implementação).** O KPI é o atraso do C2 **na camada de aplicação**, medido por `tools/c2probe.py`: eco UDP GCS ↔ drone a taxa fixa, pacote de 24 B ("direct stick") ou ~100 B ("steer to waypoints", TS 22.125), cabeçalho com seq + t_send + t_srv_rx + tempo de processamento. Todos os relógios são o CLOCK_REALTIME do host (contêineres compartilham o kernel), então RTT e atrasos de ida (GCS→drone) e volta (drone→GCS) são válidos separadamente. CSV por pacote em `results/` (fora do git). O ICMP fica só como piso de rede. **Pendente:** verificação cruzada com MAVLink TIMESYNC (GCS ↔ PX4) para mostrar que a sonda e o C2 real andam juntos.
+
+**5. Linha de base M2 com o drone ligado** (sem tc, sem carga; PX4+Gazebo rodando; load avg 3,1; 12 vCPU; 5000 amostras, 25 Hz, 200 s, 0 perdas; dados: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
+
+| Tamanho | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
+|---|---|---|---|---|---|---|
+| 100 B | 0,283 ms | 1,070 | 3,138 | 4,231 | 0,585 | 0,633 |
+| 24 B | 0,259 ms | 0,878 | 2,645 | 4,837 | 0,498 | 0,400 |
+
+Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologia de rede única e com o host ocioso; não é comparável 1:1. A cauda (p99.9 ≈ 2,6–3,1 ms) vem do agendamento do host sob carga do Gazebo; é o piso de ruído para os experimentos.
+
+**6. Fator de tempo real do Gazebo** (gz /stats, amostras a cada 60 s durante a medição): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
+
+**7. Higiene.** `logging max-size 10m / max-file 3` em todos os serviços (override). `down.sh [--volumes]` remove contêineres e redes (volume só com a flag). Resta a rede `free5gc-compose_privnet` criada antes do override: foi reaproveitada; um `down` completo a remove.
