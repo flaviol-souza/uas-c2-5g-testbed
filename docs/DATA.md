@@ -19,6 +19,12 @@ Not used, on purpose: a separate data repository (extra upkeep) and Git LFS (quo
 - **Keep the host desktop quiet.** Close the browser and other heavy applications during measurements. On 2026-12-04, probe points with no queue on the `ran` coincided with Chrome bursts (177–284% of a core). `tools/procload.py` records per-process CPU during every step test (`procload.csv`), and `tools/m3-outliers.py` uses it.
 - CPU performance mode (`host/perf-mode.sh`) is optional. Measured on 2026-12-04 it did not change the baseline beyond run-to-run noise (see `logbook.md`).
 
+## Never delete from `results/` (rule)
+
+- Nothing in `results/` is ever deleted: not a failed run, not a discarded one, not a test run.
+- A discarded run is renamed `DESCARTADA_<run>` (reason in `logbook.md`), keeps its `data/manifests/` entry, and goes into the data release of its milestone.
+- A run name is never reused: a new run gets a new name, so a manifest cannot be overwritten.
+
 ## Workflow after a measurement
 
 ```bash
