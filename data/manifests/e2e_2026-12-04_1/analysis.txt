@@ -1,0 +1,7 @@
+reference (100 Mb/s): n=500 median=0.476 ms p99=0.726 ms
+step   0.0- 30.0s R=   1000 kb/s  n= 700  RTT median=  3.571 p99=  3.871 ms | added=  3.095 ms predicted=  3.138 ms error= -1.4% OK
+step  30.0- 60.0s R=    100 kb/s  n= 700  RTT median= 32.005 p99= 32.270 ms | added= 31.529 ms predicted= 31.545 ms error= -0.1% OK
+step  60.0- 90.0s R=   1000 kb/s  n= 700  RTT median=  3.582 p99=  3.947 ms | added=  3.106 ms predicted=  3.138 ms error= -1.0% OK
+transition  30.0s 1000->100 kb/s: T90=18.2 ms (1st sample after the change at +18.2 ms; resolution 40 ms; tc apply 2.38 ms)
+transition  60.0s 100->1000 kb/s: T90=18.2 ms (1st sample after the change at +18.2 ms; resolution 40 ms; tc apply 2.62 ms)
+probe losses in the trace: 0

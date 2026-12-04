@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""m3-outliers.py <run_dir> — explica cada ponto fora do padrão da sonda no teste de degrau.
+"""m3-outliers.py <run_dir> — explains each probe outlier in the step test.
 
-Regra do projeto: nenhum ponto fora do padrão fica sem explicação ou sem a marca "não explicado".
+Project rule: no outlier is left without an explanation or without the "not explained" mark.
 
-Entradas em <run_dir>: probe.csv, analysis.json (m3-analyze.py), cell_updates.csv e
-ran_frames.tsv (tshark do ran_rls.pcap: epoch, ip.src, frame.len, udp.payload).
-Saídas: outliers.txt, outliers.json.
+Inputs in <run_dir>: probe.csv, analysis.json (m3-analyze.py), cell_updates.csv and
+ran_frames.tsv (tshark of ran_rls.pcap: epoch, ip.src, frame.len, udp.payload).
+Outputs: outliers.txt, outliers.json.
 
-Ponto fora do padrão: RTT > mediana do degrau + THRESH_MS (fora da janela de guarda do degrau).
+Outlier: RTT > step median + THRESH_MS (outside the step guard window).
 
-Tempos do pcap (captura na eth0 do gNB, rede ran): o quadro gNB->UE é registrado DEPOIS do qdisc
-(hora em que sai da fila); o quadro UE->gNB, ANTES do ingress/ifb (hora em que chega ao gNB).
+pcap times (capture on the gNB eth0, ran network): the gNB->UE frame is recorded AFTER the qdisc
+(time it leaves the queue); the UE->gNB frame, BEFORE the ingress/ifb (time it reaches the gNB).
 
-Classes (a primeira que se aplica; várias podem constar):
-  SI broadcast (MIB+SIB1)  ida: a pergunta saiu da fila logo depois de 2 quadros RRC do gNB
-                           (UERANSIM src/gnb/rrc/task.cpp:19, a cada 10 s; broadcast.cpp:115-116)
-  RRC                      ida: outros quadros RRC à frente
-  heartbeat ack            ida: heartbeat ack do gNB à frente
-  heartbeat do UE          volta: heartbeat do UE chegou ao gNB pouco antes da resposta (fila no ifb)
-  lado do UE/drone         volta: a resposta chegou atrasada ao gNB (processamento no UE/drone/host)
-  atualização do tc        o controlador aplicou uma mudança a menos de 100 ms
-  provável: carga do host  sem fila na ran, e o segundo da amostra tem CPU do host >= p75 da execução
-                           (procload.csv); correlação, não prova: os processos maiores vão no detalhe
-  não explicado (...)      nenhuma das anteriores; candidato: evento do host
+Classes (the first that applies; several may be listed):
+  SI broadcast (MIB+SIB1)  GCS->drone: the request left the queue right after 2 RRC frames from the gNB
+                           (UERANSIM src/gnb/rrc/task.cpp:19, every 10 s; broadcast.cpp:115-116)
+  RRC                      GCS->drone: other RRC frames ahead
+  heartbeat ack            GCS->drone: gNB heartbeat ack ahead
+  UE heartbeat             drone->GCS: UE heartbeat reached the gNB just before the reply (queue on the ifb)
+  UE/drone side            drone->GCS: the reply reached the gNB late (processing in the UE/drone/host)
+  tc update                the controller applied a change less than 100 ms away
+  probable: host load      no queue on the ran, and the sample's second has host CPU >= p75 of the run
+                           (procload.csv); correlation, not proof: the largest processes go in the detail
+  not explained (...)      none of the above; candidate: host event
 """
 import csv
 import json
@@ -43,8 +43,13 @@ HOST_LOAD_WINDOW_S = 1.0
 TESTBED_COMMS = {"px4", "ruby", "gz", "nr-gnb", "nr-ue", "upf", "amf", "smf", "nrf", "ausf", "udm", "udr",
                  "pcf", "nssf", "chf", "webui", "mongod", "mavsdk_server", "tcpdump", "tc"}
 TESTBED_PREFIXES = ("python3", "gz-", "px4-")
-EXCESS_MS = 0.5        # excesso mínimo numa direção para atribuir a causa a ela
+EXCESS_MS = 0.5        # minimum excess in one direction to attribute the cause to it
 TC_WINDOW_S = 0.100
+
+
+def is_unexplained(label):
+    """True for 'not explained (...)' and for the Portuguese label 'não explicado (...)' of old results."""
+    return label.startswith(("not explained", "não explicado"))
 
 
 def parse_frames(path):
@@ -83,9 +88,9 @@ def main(run):
     steps = an["steps"]
     frames = parse_frames(run / "ran_frames.tsv")
     meta = (run / "meta.txt").read_text() if (run / "meta.txt").exists() else ""
-    bypass = "rls_control=bypass" in meta   # controle do RLS fora da fila de dados: não pode atrasar o C2
+    bypass = "rls_control=bypass" in meta   # RLS control outside the data queue: it must not delay the C2
     if bypass:
-        # quadros de controle continuam na captura (antes do ifb), mas não disputam a fila dos dados
+        # control frames stay in the capture (before the ifb) but do not compete for the data queue
         frames_q = [f for f in frames if f["kind"] not in ("heartbeat", "heartbeat_ack", "rrc")]
     else:
         frames_q = frames
@@ -101,7 +106,7 @@ def main(run):
             ts, rx, rc, pr = (int(r[k]) for k in ("t_send_ns", "t_srv_rx_ns", "t_recv_ns", "proc_ns"))
             probe.append({"seq": int(r["seq"]), "ts": ts, "t": (ts - t0) / 1e9, "rtt": (rc - ts) / 1e6,
                           "up": (rx - ts) / 1e6, "down": (rc - rx - pr) / 1e6})
-    # alinhamento monotônico -> época do pcap (só para a janela de ±100 ms do tc)
+    # monotonic -> pcap epoch alignment (only for the ±100 ms tc window)
     offset = min(dep[p["seq"]] - p["ts"] / 1e9 for p in probe if p["seq"] in dep)
     applies = [(int(r["actual_ns"]) / 1e9 + offset, int(r["down_bps"]))
                for r in csv.DictReader(open(run / "cell_updates.csv")) if r["applied"] == "1"]
@@ -144,7 +149,7 @@ def main(run):
             causes, detail = [], []
             td, ta = dep.get(p["seq"]), arr.get(p["seq"])
             if td is None or ta is None:
-                causes.append("não explicado (sem captura do quadro)")
+                causes.append("not explained (frame not captured)")
             if td is not None and ex_up > EXCESS_MS:
                 own = 196 * 8 / s["rate"]
                 ahead = [f for f in dl if td - (ex_up / 1e3 + own + 0.001) <= f["t"] < td and f["kind"] != "probe"]
@@ -157,28 +162,28 @@ def main(run):
                 elif "heartbeat_ack" in kinds:
                     causes.append("heartbeat ack")
                 if ahead:
-                    detail.append(f"ida: à frente {kinds} ({sum(f['len'] for f in ahead)} B = até {wait:.2f} ms)")
+                    detail.append(f"GCS->drone: ahead {kinds} ({sum(f['len'] for f in ahead)} B = up to {wait:.2f} ms)")
             if td is not None and ta is not None and ex_dn > EXCESS_MS:
                 ue_side = (ta - td - med_gap) * 1e3
                 own = 196 * 8 / s["rate"]
                 ahead = [f for f in ul if ta - (ex_dn / 1e3 + own + 0.001) <= f["t"] < ta and f["kind"] != "probe"]
                 if ue_side > 0.5 * ex_dn:
-                    causes.append("lado do UE/drone")
-                    detail.append(f"volta: resposta chegou ao gNB +{ue_side:.2f} ms atrasada")
+                    causes.append("UE/drone side")
+                    detail.append(f"drone->GCS: reply reached the gNB +{ue_side:.2f} ms late")
                 elif any(f["kind"] == "heartbeat" for f in ahead):
-                    causes.append("heartbeat do UE")
-                    detail.append(f"volta: à frente {[f['kind'] for f in ahead]}")
+                    causes.append("UE heartbeat")
+                    detail.append(f"drone->GCS: ahead {[f['kind'] for f in ahead]}")
             if td is not None and any(abs(t - td) < TC_WINDOW_S for t, _ in applies):
-                causes.append("atualização do tc")
+                causes.append("tc update")
             if not causes and load:
                 hits = host_load_near(p["ts"])
                 if hits:
-                    causes.append("provável: carga do host")
+                    causes.append("probable: host load")
                     detail.append(f"non-testbed process >= {HOST_LOAD_PCT:.0f}% of a core within ±{HOST_LOAD_WINDOW_S:.0f} s: "
                                   + ", ".join(f"{c} {v:.0f}%" for v, c in hits[:3]))
             if not causes:
-                side = "ida" if ex_up >= ex_dn else "volta"
-                causes.append(f"não explicado ({side}, sem fila na ran; candidato: evento do host)")
+                side = "GCS->drone" if ex_up >= ex_dn else "drone->GCS"
+                causes.append(f"not explained ({side}, no queue on ran; candidate: host event)")
             results.append({"seq": p["seq"], "t_s": round(p["t"], 3), "rate_bps": s["rate"],
                             "rtt_ms": round(p["rtt"], 3), "step_median_ms": round(s["median"], 3),
                             "excess_up_ms": round(ex_up, 3), "excess_down_ms": round(ex_dn, 3),
@@ -194,23 +199,23 @@ def main(run):
     counts = {}
     for r in results:
         counts[r["causes"][0]] = counts.get(r["causes"][0], 0) + 1
-    unexplained = sum(1 for r in results if r["causes"][0].startswith("não explicado"))
-    lines = [f"modo do controle do RLS: {'bypass (controle fora da fila de dados)' if bypass else 'shared'}",
-             f"pontos fora do padrão (RTT > mediana do degrau + {THRESH_MS} ms): {len(results)}; "
-             f"não explicados: {unexplained}"]
+    unexplained = sum(1 for r in results if is_unexplained(r["causes"][0]))
+    lines = [f"RLS control mode: {'bypass (control outside the data queue)' if bypass else 'shared'}",
+             f"outliers (RTT > step median + {THRESH_MS} ms): {len(results)}; "
+             f"not explained: {unexplained}"]
     for k, v in sorted(counts.items(), key=lambda x: -x[1]):
         lines.append(f"  {v:4d}  {k}")
     if base_rate is not None:
         lines.append(f"host-load criterion base rate (all samples): {100 * base_rate:.0f}%"
                      + ("  <- above 10%: the host-load class does not discriminate in this run" if base_rate > 0.10 else ""))
-    lines.append("detalhe (todos os não explicados e até 3 de cada outra classe):")
+    lines.append("detail (all not explained and up to 3 of each other class):")
     shown = {}
     for r in results:
         c = r["causes"][0]
-        if c.startswith("não explicado") or shown.get(c, 0) < 3:
+        if is_unexplained(c) or shown.get(c, 0) < 3:
             shown[c] = shown.get(c, 0) + 1
             lines.append(f"  seq={r['seq']:5d} t={r['t_s']:7.3f}s R={r['rate_bps'] / 1e3:.0f}k RTT={r['rtt_ms']:.2f} "
-                         f"(mediana {r['step_median_ms']:.2f}) ida+{r['excess_up_ms']:.2f} volta+{r['excess_down_ms']:.2f} "
+                         f"(median {r['step_median_ms']:.2f}) up+{r['excess_up_ms']:.2f} down+{r['excess_down_ms']:.2f} "
                          f"-> {' + '.join(r['causes'])}  {'; '.join(r['detail'])}")
     (run / "outliers.txt").write_text("\n".join(lines) + "\n")
     (run / "outliers.json").write_text(json.dumps({"threshold_ms": THRESH_MS, "counts": counts,

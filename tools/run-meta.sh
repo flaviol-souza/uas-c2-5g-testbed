@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# run-meta.sh — metadados que TODA execução de medição grava.
+# run-meta.sh — metadata that EVERY measurement run records.
 #
-#   tools/run-meta.sh            metadados completos (grave no INÍCIO da execução)
-#   tools/run-meta.sh --thermal  só temperatura e frequência real (grave no FIM e compare)
-#   tools/run-meta.sh --check-ac sai com 1 se o laptop estiver na BATERIA (regra: medir sempre na tomada)
+#   tools/run-meta.sh            full metadata (record at the START of the run)
+#   tools/run-meta.sh --thermal  only temperature and actual frequency (record at the END and compare)
+#   tools/run-meta.sh --check-ac exits 1 if the laptop is on BATTERY (rule: always measure on AC power)
 #
-# Num laptop, tomada/bateria e limitação térmica mudam o resultado tanto quanto os C-states.
+# On a laptop, AC/battery and thermal throttling change the result as much as the C-states.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PS=/sys/class/power_supply
 
-# "online" | "battery" | "n/d"  (sem fonte do tipo Mains registrada = n/d)
+# "online" | "battery" | "n/a"  (no registered Mains-type source = n/a)
 ac_state() {
   local f any=0 online=0
   for f in "$PS"/*/type; do
@@ -20,7 +20,7 @@ ac_state() {
       [ "$(cat "$(dirname "$f")/online" 2>/dev/null || echo 0)" = "1" ] && online=1
     fi
   done
-  if [ "$any" -eq 0 ]; then echo "n/d"; elif [ "$online" -eq 1 ]; then echo "online"; else echo "battery"; fi
+  if [ "$any" -eq 0 ]; then echo "n/a"; elif [ "$online" -eq 1 ]; then echo "online"; else echo "battery"; fi
 }
 
 thermal() {
@@ -41,14 +41,14 @@ case "${1:-}" in
   --check-ac)
     s=$(ac_state)
     if [ "$s" = "battery" ]; then
-      echo "ERRO: o laptop está na BATERIA. Ligue na tomada: o firmware limita a CPU e invalida a medição." >&2
+      echo "ERROR: the laptop is on BATTERY. Plug it in: the firmware throttles the CPU and invalidates the measurement." >&2
       exit 1
     fi
     exit 0 ;;
   --thermal)
     echo "date=$(date -Is)"; thermal; exit 0 ;;
   "") ;;
-  *) echo "uso: $0 [--thermal|--check-ac]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--thermal|--check-ac]" >&2; exit 2 ;;
 esac
 
 echo "date=$(date -Is)"
@@ -57,16 +57,16 @@ echo "git_commit=$(git -C "$ROOT" rev-parse HEAD)"
 echo "git_dirty=$(git -C "$ROOT" status --porcelain | wc -l)"
 echo "kernel=$(uname -r)"
 for img in free5gc-compose-drone free5gc-compose-gcs; do
-  echo "image_$img=$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null || echo n/d)"
+  echo "image_$img=$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null || echo n/a)"
 done
-echo "--- perfil de telemetria do C2 (drone)"
-docker exec drone cat /tmp/telemetry_profile.txt 2>/dev/null || echo "telemetry_profile=n/d (drone fora do ar)"
+echo "--- C2 telemetry profile (drone)"
+docker exec drone cat /tmp/telemetry_profile.txt 2>/dev/null || echo "telemetry_profile=n/a (drone is down)"
 echo "--- testbed containers (id, cpuset)"
 echo "c2_cpuset=${C2_CPUSET:-none}"
 for c in $(docker ps -q --no-trunc --filter label=com.docker.compose.project=free5gc-compose 2>/dev/null); do
   echo "testbed_container=$c $(docker inspect -f '{{.Name}} cpuset={{.HostConfig.CpusetCpus}}' "$c")"
 done
-echo "--- power / thermal (início)"
+echo "--- power / thermal (start)"
 thermal
 echo "--- cpu power"
 "$ROOT/host/perf-mode.sh" status

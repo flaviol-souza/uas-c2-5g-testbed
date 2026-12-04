@@ -1,122 +1,124 @@
-# logbook.md — diário do testbed
+# logbook.md — testbed diary
 
-Formato: data, o que foi feito, o que quebrou, decisões.
+*Entries up to 2026-12-04 were written in Portuguese and translated to English on 2026-12-04; the Portuguese originals are in the git history (commit 27081a0).*
 
-## 2026-12-03 — Etapa 0: preparação do host
+Format: date, what was done, what broke, decisions.
 
-**O que foi feito:**
+## 2026-12-03 — Stage 0: host preparation
 
-- Verificações do host: Ubuntu 22.04.5 LTS, kernel 6.8.0-149-generic, x86_64,
-  AVX presente (12 ocorrências em /proc/cpuinfo), 12 vCPUs, 31 GB RAM,
-  544 GB livres em `/`, Docker Engine 29.6.2 + Compose v5.3.1 já instalados.
-- SCTP carregado no kernel do host (`lsmod`: sctp 495616).
-- gtp5g v0.9.5 clonado (shallow, tag v0.9.5), compilado contra os headers
-  6.8.0-149 com gcc-12, instalado em
-  `/lib/modules/6.8.0-149-generic/updates/gtp5g/` e carregado
+**What was done:**
+
+- Host checks: Ubuntu 22.04.5 LTS, kernel 6.8.0-149-generic, x86_64,
+  AVX present (12 occurrences in /proc/cpuinfo), 12 vCPUs, 31 GB RAM,
+  544 GB free on `/`, Docker Engine 29.6.2 + Compose v5.3.1 already installed.
+- SCTP loaded in the host kernel (`lsmod`: sctp 495616).
+- gtp5g v0.9.5 cloned (shallow, tag v0.9.5), built against the 6.8.0-149
+  headers with gcc-12, installed in
+  `/lib/modules/6.8.0-149-generic/updates/gtp5g/` and loaded
   (`lsmod`: gtp5g 151552).
-- Repositório `c2-testbed` criado com `VERSIONS.md`, `logbook.md`,
+- Repository `c2-testbed` created with `VERSIONS.md`, `logbook.md`,
   `host/load-modules.sh`, `.gitignore`.
 
-**O que quebrou / foi desviado:**
+**What broke / deviated:**
 
-- O plano pedia Ubuntu 24.04; o host é 22.04 (plano B aceito no roadmap).
-- A sessão de automação não tem sudo (container com no-new-privileges).
-  Soluções: SCTP e gtp5g foram compilados/carregados por contêiner Docker
-  privilegiado montando `/lib/modules` e `/usr/src` do host. Script salvo em
-  `host/load-modules.sh`; rodar a cada reboot.
-- Compilação do gtp5g exigiu gcc-12 (kernel construído com gcc-12) e
+- The plan called for Ubuntu 24.04; the host is 22.04 (plan B accepted in the roadmap).
+- The automation session has no sudo (container with no-new-privileges).
+  Workaround: SCTP and gtp5g were built/loaded by a privileged Docker
+  container mounting the host's `/lib/modules` and `/usr/src`. Script saved in
+  `host/load-modules.sh`; run it on every reboot.
+- Building gtp5g required gcc-12 (kernel built with gcc-12) and
   libelf-dev (objtool).
 
-**Decisões:**
+**Decisions:**
 
-- Sem reboot os módulos persistem; após reboot, rodar
-  `host/load-modules.sh` antes de subir o compose.
+- Without a reboot the modules persist; after a reboot, run
+  `host/load-modules.sh` before bringing up the compose.
 
-**Pendências:**
+**Open items:**
 
-- Etapa 1: clonar free5gc-compose, `pull`, `up -d`, cadastrar assinante,
-  fixar tag/commit no VERSIONS.md.
+- Stage 1: clone free5gc-compose, `pull`, `up -d`, register the subscriber,
+  pin the tag/commit in VERSIONS.md.
 
-## 2026-12-03 — Etapa 0 (continuação): DKMS, vermagic, segurança
+## 2026-12-03 — Stage 0 (continuation): DKMS, vermagic, security
 
-**O que foi feito:**
+**What was done:**
 
-- gtp5g registrado no DKMS do host: `gtp5g/0.9.5, 6.8.0-149-generic: installed`.
-  Fonte em `/usr/src/gtp5g-0.9.5`, dkms.conf no repo (`host/dkms.conf`),
-  registro por `host/dkms-register-gtp5g.sh` (contêiner privilegiado).
-  Com `AUTOINSTALL=yes`, kernels novos instalam o módulo sozinhos.
-- Cópia manual antiga em `/lib/modules/.../updates/gtp5g/` removida para não
-  haver duplicado; o módulo agora vive em `updates/dkms/`.
-- `host/load-modules.sh` reescrito: compara `vermagic` do `.ko` com `uname -r`
-  e aborta com mensagem clara e correção sugerida se não bater. Testado
-  (rmmod + recarga pelo script): OK.
-- VERSIONS.md completado: commit exato do gtp5g
-  (973d001b25832c5a8e8d34f6381eb0c705fb523d), compilador (gcc-12, o mesmo do
-  kernel 6.8 HWE), versão dos headers.
+- gtp5g registered with the host's DKMS: `gtp5g/0.9.5, 6.8.0-149-generic: installed`.
+  Source in `/usr/src/gtp5g-0.9.5`, dkms.conf in the repo (`host/dkms.conf`),
+  registration by `host/dkms-register-gtp5g.sh` (privileged container).
+  With `AUTOINSTALL=yes`, new kernels install the module on their own.
+- Old manual copy in `/lib/modules/.../updates/gtp5g/` removed to avoid
+  a duplicate; the module now lives in `updates/dkms/`.
+- `host/load-modules.sh` rewritten: it compares the `.ko`'s `vermagic` with `uname -r`
+  and aborts with a clear message and suggested fix if they do not match. Tested
+  (rmmod + reload by the script): OK.
+- VERSIONS.md completed: exact gtp5g commit
+  (973d001b25832c5a8e8d34f6381eb0c705fb523d), compiler (gcc-12, the same as the
+  6.8 HWE kernel), headers version.
 
-**O que quebrou / riscos:**
+**What broke / risks:**
 
-- Kernel do host sobe com frequência (histórico de 6.8.0-100 a 149 no dpkg).
-  Sem DKMS, cada kernel novo deixaria o gtp5g de fora e a UPF falharia sem
-  mensagem óbvia. Resolvido pelo DKMS.
-- `apt-mark hold` do kernel atual NÃO impede a instalação de um kernel novo
-  (pacotes diferentes); só manteria o 149 disponível. Por isso o DKMS foi a
-  saída escolhida. Hold fica como opção para quem tem root, se quiser congelar.
+- The host kernel is updated often (history from 6.8.0-100 to 149 in dpkg).
+  Without DKMS, each new kernel would leave gtp5g out and the UPF would fail
+  without an obvious message. Solved by DKMS.
+- `apt-mark hold` on the current kernel does NOT prevent a new kernel from being
+  installed (different packages); it would only keep 149 available. That is why DKMS was
+  the chosen solution. Hold remains an option for whoever has root and wants to freeze.
 
-**Decisões:**
+**Decisions:**
 
-- DKMS em vez de hold: cobre kernels futuros sem congelar atualizações de
-  segurança. Pré-requisito por kernel novo: `linux-headers-<krel>` presente.
-- Anotado no VERSIONS.md: pertencer ao grupo docker equivale a ter root no
-  host (foi o caminho usado para instalar os módulos). Aceitável em laboratório;
-  host compartilhado exige acordo com o administrador.
+- DKMS instead of hold: covers future kernels without freezing security
+  updates. Prerequisite per new kernel: `linux-headers-<krel>` present.
+- Noted in VERSIONS.md: being in the docker group is equivalent to having root on the
+  host (this was the path used to install the modules). Acceptable in a lab;
+  a shared host requires agreement with the administrator.
 
-## 2026-12-03 — Etapa 1: núcleo 5G de pé e primeiro UE
+## 2026-12-03 — Stage 1: 5G core up and first UE
 
-**O que foi feito:**
+**What was done:**
 
-- free5gc-compose v4.3.0 (commit 887b9a13) clonado e subido com
+- free5gc-compose v4.3.0 (commit 887b9a13) cloned and brought up with
   `FREE5GC_IMAGE_TAG=v4.3.0 FREE5GC_ADDITIONAL_IMAGE_TAG=v4.3.0`.
-- UPF iniciou o forwarder gtp5g sem erros.
-- gNB (ueransim) fez NG Setup com sucesso: "NG Setup procedure is successful".
-- Assinante `imsi-208930000000001` criado via API do WebConsole (http://localhost:5000)
-  com dois slices (SST:1/SD:010203 e SST:1/SD:112233), DNN internet, chaves
-  key=8baf473f... opc=8e27b6af..., SQN inicial padrão.
-  SUPI e chaves são as padrão do uecfg.yaml do compose (testbed, não produção).
-- Dois contêineres UE testados: (1) UE dentro do contêiner gNB (teste inicial);
-  (2) UE em contêiner próprio `ue` (formato final).
-- PDU session estabelecida: `uesimtun0 10.60.0.7/16` e `uesimtun1 10.61.0.7/16`.
-- ping -I uesimtun0 8.8.8.8: 4/4 recebidos, RTT base ≈ 12–14 ms (sem carga, sem tc).
-- tcpdump: GTP-U confirmado na porta 2152 (gNB→UPF e UPF→gNB).
+- UPF started the gtp5g forwarder without errors.
+- gNB (ueransim) completed NG Setup successfully: "NG Setup procedure is successful".
+- Subscriber `imsi-208930000000001` created via the WebConsole API (http://localhost:5000)
+  with two slices (SST:1/SD:010203 and SST:1/SD:112233), DNN internet, keys
+  key=8baf473f... opc=8e27b6af..., default initial SQN.
+  SUPI and keys are the defaults from the compose's uecfg.yaml (testbed, not production).
+- Two UE containers tested: (1) UE inside the gNB container (initial test);
+  (2) UE in its own `ue` container (final format).
+- PDU session established: `uesimtun0 10.60.0.7/16` and `uesimtun1 10.61.0.7/16`.
+- ping -I uesimtun0 8.8.8.8: 4/4 received, base RTT ≈ 12–14 ms (no load, no tc).
+- tcpdump: GTP-U confirmed on port 2152 (gNB→UPF and UPF→gNB).
 
-**O que quebrou / foi desviado:**
+**What broke / deviated:**
 
-- Primeira tentativa de registro: AMF rejeitou "CONGESTION" porque o assinante
-  não existia no UDR.
-- Segunda tentativa: "amf not found" ao reroute — assinante tinha só SD:010203,
-  mas o uecfg.yaml pede dois slices (010203 e 112233). Corrigido adicionando o
-  segundo slice à assinatura.
-- Terceira tentativa: SMF retornou 403 "USER_UNKNOWN" ao tentar política PCF —
-  campo SmPolicyData vazio. Corrigido adicionando SmPolicyData para ambos os
+- First registration attempt: AMF rejected with "CONGESTION" because the subscriber
+  did not exist in the UDR.
+- Second attempt: "amf not found" on reroute — the subscriber had only SD:010203,
+  but uecfg.yaml asks for two slices (010203 and 112233). Fixed by adding the
+  second slice to the subscription.
+- Third attempt: SMF returned 403 "USER_UNKNOWN" when trying the PCF policy —
+  SmPolicyData field empty. Fixed by adding SmPolicyData for both
   slices.
-- UE em contêiner separado: "no cells in coverage" porque o gNB tinha
-  `linkIp: 127.0.0.1` (loopback do próprio contêiner). Corrigido para
-  `linkIp: gnb.free5gc.org` em compose/gnbcfg.yaml.
-- tcpdump não disponível no host sem root; captura feita via contêiner Docker
-  privilegiado com `--net=host`.
+- UE in a separate container: "no cells in coverage" because the gNB had
+  `linkIp: 127.0.0.1` (loopback of its own container). Fixed to
+  `linkIp: gnb.free5gc.org` in compose/gnbcfg.yaml.
+- tcpdump not available on the host without root; capture done via a privileged
+  Docker container with `--net=host`.
 
-**RTT de base (linha de base sem carga, sem tc) — ⚠ CORRIGIDO:**
+**Base RTT (baseline without load, without tc) — ⚠ CORRECTED:**
 
-A entrada anterior registrava RTT de 12–14 ms medido contra 8.8.8.8. Esse valor
-**NÃO é a linha de base do testbed**: inclui a latência da internet real entre o
-host do ITA e o Google, varia com horário e rede, e mistura o atraso externo com
-o do testbed — exatamente o que a linha de base existe para separar.
+The previous entry recorded an RTT of 12–14 ms measured against 8.8.8.8. This value
+is **NOT the testbed baseline**: it includes the latency of the real internet between the
+ITA host and Google, varies with time of day and network, and mixes the external delay with
+the testbed's — exactly what the baseline exists to separate.
 
-**Medição correta:** 3000 amostras, `ping -I uesimtun0 -i 0.2 -c 3000`, destino
-`gcs-probe` (10.100.200.18), contêiner na rede de dados do testbed (mesmo lado
-que a GCS futura). Sem carga, sem tc. Duração ≈ 10 min.
+**Correct measurement:** 3000 samples, `ping -I uesimtun0 -i 0.2 -c 3000`, destination
+`gcs-probe` (10.100.200.18), a container on the testbed's data network (same side
+as the future GCS). No load, no tc. Duration ≈ 10 min.
 
-| Estatística | Valor (ms) |
+| Statistic | Value (ms) |
 | --- | --- |
 | min | 0.267 |
 | avg | 0.722 |
@@ -126,181 +128,181 @@ que a GCS futura). Sem carga, sem tc. Duração ≈ 10 min.
 | p99 | 0.974 |
 | p99.9 | 0.996 |
 | max | 2.630 |
-| perda | 0 / 3000 |
+| loss | 0 / 3000 |
 
-Distribuição: 93.7 % dos RTTs < 1 ms; 99.8 % < 1.5 ms; máximo 2.63 ms.
-Dados brutos salvos em `compose/baseline_rtt_etapa1.txt`.
+Distribution: 93.7 % of RTTs < 1 ms; 99.8 % < 1.5 ms; maximum 2.63 ms.
+Raw data saved in `compose/baseline_rtt_etapa1.txt`.
 
-Carga do host durante a medição: todos os contêineres free5GC em idle (<0.3% CPU);
-sem tráfego de fundo; ONOS rodando em paralelo (não usa a privnet).
-Este é o **piso de ruído do testbed** sem tc e sem carga.
+Host load during the measurement: all free5GC containers idle (<0.3% CPU);
+no background traffic; ONOS running in parallel (does not use the privnet).
+This is the **testbed noise floor** without tc and without load.
 
-**Decisões:**
+**Decisions:**
 
-- Subscriber criado via API (script `compose/create-subscriber.sh`), não pela UI,
-  para reprodutibilidade. Parâmetros (SUPI, chaves, slices) em variáveis de ambiente.
-- override yaml em `compose/docker-compose.override.yaml` e gnbcfg corrigido em
-  `compose/gnbcfg.yaml` — copiados para o free5gc-compose/ pelo `compose/up.sh`.
+- Subscriber created via the API (script `compose/create-subscriber.sh`), not via the UI,
+  for reproducibility. Parameters (SUPI, keys, slices) in environment variables.
+- override yaml in `compose/docker-compose.override.yaml` and corrected gnbcfg in
+  `compose/gnbcfg.yaml` — copied into free5gc-compose/ by `compose/up.sh`.
 
-**Pendências:**
+**Open items:**
 
-- Etapa 3: PX4 SITL no mesmo namespace de rede do contêiner `ue`
-  (network_mode: "service:ue"); mavlink-router enviando pela uesimtun0.
+- Stage 3: PX4 SITL in the same network namespace as the `ue` container
+  (network_mode: "service:ue"); mavlink-router sending via uesimtun0.
 
-## 2026-12-03 — Linha de base (correção pós-Etapa 1)
+## 2026-12-03 — Baseline (correction after Stage 1)
 
-**Correção do método:** a entrada anterior registrava 12–14 ms até 8.8.8.8 como
-"RTT de base". Esse valor foi removido do logbook e NÃO deve ser usado na tese.
-Motivo: inclui latência da internet real (ITA → Google), varia com horário/rede,
-e não pode ser reproduzido.
+**Method correction:** the previous entry recorded 12–14 ms to 8.8.8.8 as the
+"base RTT". That value was removed from the logbook and must NOT be used in the thesis.
+Reason: it includes real internet latency (ITA → Google), varies with time of day/network,
+and cannot be reproduced.
 
-**Medição correta realizada:** ver entrada da Etapa 1 acima — 3000 amostras,
-destino interno (gcs-probe 10.100.200.18), p99 = 0.974 ms, max = 2.63 ms.
+**Correct measurement performed:** see the Stage 1 entry above — 3000 samples,
+internal destination (gcs-probe 10.100.200.18), p99 = 0.974 ms, max = 2.63 ms.
 
-## 2026-12-03 — Provisionamento de assinantes como código
+## 2026-12-03 — Subscriber provisioning as code
 
-**Problema:** os três ajustes da Etapa 1 (dois slices, SmPolicyData, linkIp) foram
-feitos à mão. O gnbcfg já estava em arquivo. Os assinantes ficavam só no MongoDB
-— um `down -v` ou clone limpo do repo perdia tudo.
+**Problem:** the three Stage 1 adjustments (two slices, SmPolicyData, linkIp) were
+made by hand. The gnbcfg was already in a file. The subscribers lived only in
+MongoDB — a `down -v` or a clean clone of the repo lost everything.
 
-**Solução implementada:**
-- `compose/subscribers/drone-001.json`: perfil completo do assinante em JSON
-  versionado. Para adicionar um drone: copiar e ajustar ueId/key/opc/gpsis.
-- `compose/provision-subscribers.sh`: lê todos os arquivos `subscribers/*.json`,
-  aguarda o WebConsole (`--wait`), obtém token JWT, faz POST ou PUT por IMSI.
-  Usa Python/urllib para o POST (evita `-d @file` do curl). Idempotente.
-- `compose/up.sh`: atualizado para chamar `provision-subscribers.sh --wait`
-  automaticamente após `docker compose up -d`.
-- `compose/create-subscriber.sh` removido (substituído pelo novo fluxo).
+**Solution implemented:**
+- `compose/subscribers/drone-001.json`: full subscriber profile as versioned
+  JSON. To add a drone: copy and adjust ueId/key/opc/gpsis.
+- `compose/provision-subscribers.sh`: reads all `subscribers/*.json` files,
+  waits for the WebConsole (`--wait`), obtains a JWT token, does POST or PUT per IMSI.
+  Uses Python/urllib for the POST (avoids curl's `-d @file`). Idempotent.
+- `compose/up.sh`: updated to call `provision-subscribers.sh --wait`
+  automatically after `docker compose up -d`.
+- `compose/create-subscriber.sh` removed (replaced by the new flow).
 
-**Teste do critério de pronto:**
-1. `docker compose down -v` — volumes MongoDB removidos.
-2. `docker compose up -d` — ambiente fresco.
+**Done-criterion test:**
+1. `docker compose down -v` — MongoDB volumes removed.
+2. `docker compose up -d` — fresh environment.
 3. `./provision-subscribers.sh --wait` — POST imsi-208930000000001 HTTP 201.
-4. `docker compose restart ue` — PDU Session establishment is successful PSI[1] e PSI[2].
-Nenhum clique no WebConsole.
+4. `docker compose restart ue` — PDU Session establishment is successful PSI[1] and PSI[2].
+No clicks in the WebConsole.
 
-## 2026-12-04 — Etapa 2 (M2): drone sobre 5G, fumaça MAVSDK
+## 2026-12-04 — Stage 2 (M2): drone over 5G, MAVSDK smoke test
 
-**Resultado:** MAVSDK na GCS recebeu heartbeat e posição (47.397971, 8.546163) e o `arm` foi aceito.
-MAVLink PX4 → GCS chega com origem `10.61.0.1:18570` (IP real do drone, sem NAT) em `10.100.200.18:14550`;
-no `eth0` do contêiner `ue` não passa UDP/14550 em texto claro; o transporte é GTP-U (UDP/2152, gNB 10.100.200.13 → UPF 10.100.200.2).
+**Result:** MAVSDK on the GCS received heartbeat and position (47.397971, 8.546163) and `arm` was accepted.
+MAVLink PX4 → GCS arrives with source `10.61.0.1:18570` (the drone's real IP, no NAT) at `10.100.200.18:14550`;
+UDP/14550 does not pass in clear text on the `ue` container's `eth0`; the transport is GTP-U (UDP/2152, gNB 10.100.200.13 → UPF 10.100.200.2).
 
-**Causas dos bloqueios (todas de ambiente, nenhuma de 5G):**
-1. Stack estava parada; arquivos da Etapa 2 estavam fora do repositório (`../compose`, `../images`). Movidos para `c2-testbed/`.
-2. O UE abre **duas** sessões PDU (dois slices): `uesimtun0` = 10.61.0.1 e `uesimtun1` = 10.60.0.2. Os testes antigos miravam 10.60.0.2, mas o PX4 sai por `uesimtun0` (10.61.0.1). Rotas de volta na GCS para as duas faixas (`10.60.0.0/16`, `10.61.0.0/16` via UPF) ficam no `command` do serviço `gcs`.
-3. PX4 1.18: link GCS só vai à rede com `MAV_0_BROADCAST=1` (`PX4_PARAM_MAV_0_BROADCAST`) e destino unicast `mavlink -t $PX4_GCS_IP` (sed no `px4-rc.mavlink` no Dockerfile).
-4. `px4` sem `-d` girava o prompt `pxh>` sem stdin: log de 600 MB em minutos. Agora `px4-gazebo -d </dev/null`.
-5. `mavsdk` v4 quebrou a API `System()`; fixado em `>=3,<4`.
-6. `up.sh`: `lsmod | grep -q` com `pipefail` falhava por SIGPIPE; corrigido.
+**Causes of the blockers (all environmental, none from 5G):**
+1. The stack was down; Stage 2 files were outside the repository (`../compose`, `../images`). Moved to `c2-testbed/`.
+2. The UE opens **two** PDU sessions (two slices): `uesimtun0` = 10.61.0.1 and `uesimtun1` = 10.60.0.2. The old tests targeted 10.60.0.2, but PX4 exits via `uesimtun0` (10.61.0.1). Return routes on the GCS for both ranges (`10.60.0.0/16`, `10.61.0.0/16` via UPF) are in the `gcs` service's `command`.
+3. PX4 1.18: the GCS link only goes to the network with `MAV_0_BROADCAST=1` (`PX4_PARAM_MAV_0_BROADCAST`) and unicast destination `mavlink -t $PX4_GCS_IP` (sed on `px4-rc.mavlink` in the Dockerfile).
+4. `px4` without `-d` spun the `pxh>` prompt without stdin: 600 MB log in minutes. Now `px4-gazebo -d </dev/null`.
+5. `mavsdk` v4 broke the `System()` API; pinned to `>=3,<4`.
+6. `up.sh`: `lsmod | grep -q` with `pipefail` failed due to SIGPIPE; fixed.
 
-**Decisões:**
-- NAT: regra `-s 10.60.0.0/15 -d 10.100.200.0/24 -j ACCEPT` antes do MASQUERADE na UPF (aplicada pelo `up.sh`, idempotente). A GCS vê o IP do drone.
-- IP do UE não é fixo (10.60.0.7 → 10.60.0.2). O `entrypoint.sh` lê o IP em tempo de execução.
-- Rota `GCS_IP/32 dev uesimtun0` no drone: o `ue` e a GCS estão na mesma `privnet`; sem ela o tráfego iria pela ponte Docker.
+**Decisions:**
+- NAT: rule `-s 10.60.0.0/15 -d 10.100.200.0/24 -j ACCEPT` before the MASQUERADE on the UPF (applied by `up.sh`, idempotent). The GCS sees the drone's IP.
+- The UE IP is not fixed (10.60.0.7 → 10.60.0.2). `entrypoint.sh` reads the IP at run time.
+- Route `GCS_IP/32 dev uesimtun0` on the drone: `ue` and the GCS are on the same `privnet`; without it the traffic would go through the Docker bridge.
 
-**Pendente M2:** fator de tempo real do Gazebo; linha de base RTT com o drone ligado; teste `down -v` + `up.sh` do zero; `tshark -d udp.port==2152,gtp` mostrando MAVLink dentro do GTP.
+**Open in M2:** Gazebo real-time factor; RTT baseline with the drone on; `down -v` + `up.sh` test from scratch; `tshark -d udp.port==2152,gtp` showing MAVLink inside GTP.
 
-## 2026-12-04 (tarde) — M2: topologia em 3 redes, KPI de aplicação, sessões PDU
+## 2026-12-04 (afternoon) — M2: 3-network topology, application KPI, PDU sessions
 
-**1. Isolamento por topologia (substitui a rota /32 como garantia).** Redes: `ran` (ue + gNB, interna), `privnet` (núcleo + UPF + gNB), `dn` (UPF + gcs, interna, 10.100.201.0/24). O `ue` e a `gcs` não compartilham nenhuma rede Docker; sem 5G não há caminho. A rota `GCS/32 dev <tun do C2>` continua no entrypoint, agora sem `|| true` (o drone não sobe se falhar). `check.sh` testa: ausência de rede comum, ping forçado pela eth0 não chega à GCS, nenhum UDP 14550/18570 na eth0 do ue, MAVLink presente na tun do C2 e GTP-U na 2152. Teste do zero (`down.sh --volumes` + `up.sh`, sem cliques): TUDO OK.
-  - `ip route get X oif eth0` NÃO serve de teste: o kernel aceita `oif` sem rota e responde "dev eth0". Por isso o teste é ativo (ping -I eth0).
-  - `up.sh` agora sobe em 3 fases (núcleo; NAT+assinantes; ue/drone/gcs). Antes, o UE subia sem assinante e a PDU session só saía após retransmissões T3580 (~16–30 s).
+**1. Isolation by topology (replaces the /32 route as the guarantee).** Networks: `ran` (ue + gNB, internal), `privnet` (core + UPF + gNB), `dn` (UPF + gcs, internal, 10.100.201.0/24). `ue` and `gcs` share no Docker network; without 5G there is no path. The route `GCS/32 dev <C2 tun>` remains in the entrypoint, now without `|| true` (the drone does not come up if it fails). `check.sh` tests: no common network, ping forced through eth0 does not reach the GCS, no UDP 14550/18570 on the ue's eth0, MAVLink present on the C2 tun and GTP-U on 2152. Test from scratch (`down.sh --volumes` + `up.sh`, no clicks): ALL OK.
+  - `ip route get X oif eth0` is NOT a valid test: the kernel accepts `oif` without a route and answers "dev eth0". That is why the test is active (ping -I eth0).
+  - `up.sh` now comes up in 3 phases (core; NAT+subscribers; ue/drone/gcs). Before, the UE came up without a subscriber and the PDU session only came out after T3580 retransmissions (~16–30 s).
 
-**2. Nome da interface não é estável.** Neste boot o C2 caiu em `uesimtun1` (no anterior, `uesimtun0`): depende de qual PDU session sobe primeiro. O drone escolhe a interface pelo IP do pool do C2 (`C2_POOL_PREFIX=10.61.`), nunca pelo nome.
+**2. The interface name is not stable.** On this boot the C2 landed on `uesimtun1` (on the previous one, `uesimtun0`): it depends on which PDU session comes up first. The drone chooses the interface by the C2 pool IP (`C2_POOL_PREFIX=10.61.`), never by name.
 
-**3. Sessões PDU (deliberado).** UE com duas sessões, DNN `internet` nas duas:
+**3. PDU sessions (deliberate).** UE with two sessions, DNN `internet` on both:
 
-| Sessão | S-NSSAI | Pool | Uso |
+| Session | S-NSSAI | Pool | Use |
 |---|---|---|---|
-| PSI 2 | SST 1, SD 112233 | 10.61.0.0/16 | **C2** (MAVLink e sonda) |
-| PSI 1 | SST 1, SD 010203 | 10.60.0.0/16 | payload (livre; candidata a vídeo/carga) |
+| PSI 2 | SST 1, SD 112233 | 10.61.0.0/16 | **C2** (MAVLink and probe) |
+| PSI 1 | SST 1, SD 010203 | 10.60.0.0/16 | payload (free; candidate for video/load) |
 
-A QoS da tese será pedida por sessão, então o C2 fica sempre na SD 112233. (Mapeamento por `smfcfg.yaml`, `pools` por S-NSSAI.)
+The thesis QoS will be requested per session, so the C2 always stays on SD 112233. (Mapping via `smfcfg.yaml`, `pools` per S-NSSAI.)
 
-**4. Definição do KPI (nível de implementação).** O KPI é o atraso do C2 **na camada de aplicação**, medido por `tools/c2probe.py`: eco UDP GCS ↔ drone a taxa fixa, pacote de 24 B ("direct stick") ou ~100 B ("steer to waypoints", TS 22.125), cabeçalho com seq + t_send + t_srv_rx + tempo de processamento. Todos os relógios são o CLOCK_REALTIME do host (contêineres compartilham o kernel), então RTT e atrasos de ida (GCS→drone) e volta (drone→GCS) são válidos separadamente. CSV por pacote em `results/` (fora do git). O ICMP fica só como piso de rede. **Pendente:** verificação cruzada com MAVLink TIMESYNC (GCS ↔ PX4) para mostrar que a sonda e o C2 real andam juntos.
+**4. KPI definition (implementation level).** The KPI is the C2 delay **at the application layer**, measured by `tools/c2probe.py`: UDP echo GCS ↔ drone at a fixed rate, 24 B packet ("direct stick") or ~100 B ("steer to waypoints", TS 22.125), header with seq + t_send + t_srv_rx + processing time. All clocks are the host's CLOCK_REALTIME (containers share the kernel), so RTT and one-way delays GCS→drone and drone→GCS are valid separately. Per-packet CSV in `results/` (outside git). ICMP stays only as the network floor. **Open:** cross-check with MAVLink TIMESYNC (GCS ↔ PX4) to show that the probe and the real C2 move together.
 
-**5. ~~Linha de base M2 com o drone ligado~~ — INVÁLIDA (rajada de <2 s, não 25 Hz; ver correção abaixo, entrada "Defeito crítico na sonda")** (sem tc, sem carga; PX4+Gazebo rodando; load avg 3,1; 12 vCPU; 5000 amostras, 25 Hz, 200 s, 0 perdas; dados: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
+**5. ~~M2 baseline with the drone on~~ — INVALID (burst of <2 s, not 25 Hz; see correction below, entry "Critical probe defect")** (no tc, no load; PX4+Gazebo running; load avg 3.1; 12 vCPU; 5000 samples, 25 Hz, 200 s, 0 losses; data: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
 
-| Tamanho | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
+| Size | RTT p50 | p99 | p99.9 | max | GCS->drone p99 | drone->GCS p99 |
 |---|---|---|---|---|---|---|
-| 100 B | 0,283 ms | 1,070 | 3,138 | 4,231 | 0,585 | 0,633 |
-| 24 B | 0,259 ms | 0,878 | 2,645 | 4,837 | 0,498 | 0,400 |
+| 100 B | 0.283 ms | 1.070 | 3.138 | 4.231 | 0.585 | 0.633 |
+| 24 B | 0.259 ms | 0.878 | 2.645 | 4.837 | 0.498 | 0.400 |
 
-Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologia de rede única e com o host ocioso; não é comparável 1:1. A cauda (p99.9 ≈ 2,6–3,1 ms) vem do agendamento do host sob carga do Gazebo; é o piso de ruído para os experimentos.
+Note: the p50 of the Stage 1 ping (0.687 ms) was measured with ICMP, still on the single-network topology and with the host idle; it is not comparable 1:1. The tail (p99.9 ≈ 2.6–3.1 ms) comes from host scheduling under the Gazebo load; it is the noise floor for the experiments.
 
-**6. Fator de tempo real do Gazebo** (CORREÇÃO: estas amostras NÃO foram feitas durante a medição, que durou <2 s; foram colhidas em outra janela. Valores válidos na entrada abaixo) (gz /stats, amostras a cada 60 s): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
+**6. Gazebo real-time factor** (CORRECTION: these samples were NOT taken during the measurement, which lasted <2 s; they were collected in another window. Valid values in the entry below) (gz /stats, samples every 60 s): 0.91 / 1.11 / 1.00 / 1.00 / 1.00. Acceptable (~1) after startup.
 
-**7. Higiene.** `logging max-size 10m / max-file 3` em todos os serviços (override). `down.sh [--volumes]` remove contêineres e redes (volume só com a flag). Resta a rede `free5gc-compose_privnet` criada antes do override: foi reaproveitada; um `down` completo a remove.
+**7. Hygiene.** `logging max-size 10m / max-file 3` on all services (override). `down.sh [--volumes]` removes containers and networks (volume only with the flag). The network `free5gc-compose_privnet`, created before the override, remains: it was reused; a full `down` removes it.
 
-## 2026-12-04 — down.sh simétrico ao up.sh
-`down.sh` agora salva `logs.txt` (todos os serviços, com timestamp), `ps.txt` e `images.txt` em `results/<RUN_NAME>/` antes de remover contêineres e redes (o `down` apaga os logs). O volume do MongoDB só é apagado com `--purge` (substitui `--volumes`); depois disso o `up.sh` reprovisiona. Testado: 293 585 linhas salvas, nenhum contêiner restante.
+## 2026-12-04 — down.sh symmetric to up.sh
+`down.sh` now saves `logs.txt` (all services, with timestamp), `ps.txt` and `images.txt` in `results/<RUN_NAME>/` before removing containers and networks (`down` deletes the logs). The MongoDB volume is only deleted with `--purge` (replaces `--volumes`); after that `up.sh` reprovisions. Tested: 293 585 lines saved, no container left.
 
-## 2026-12-04 — Reorganização do repositório (raiz achatada, submódulo)
-- **Problema:** o `git init` da Etapa 0 foi feito dentro de `uas-c2-5g-testbed/` sem checar que o diretório pai já era um repositório (remoto `origin`, 1 commit). Resultado: dois repositórios aninhados e o `origin` sem os commits do projeto.
-- **Correção:** o repositório do remoto foi clonado de novo; o histórico do `c2-testbed` entrou por `git merge --allow-unrelated-histories` (os 6 commits preservados, caminhos na raiz); o conteúdo do `c2-testbed/` virou a raiz; planos em `docs/`. Backup completo do estado anterior em `uas-c2-5g-testbed.old/` (fora do repositório).
-- **Submódulo:** `third_party/free5gc-compose` fixado em v4.3.0 (`887b9a1`), `ignore = dirty` (o NRF reescreve `cert/nrf.pem` em tempo de execução). Nada é editado dentro dele: o override do repositório monta `gnbcfg.yaml` e `uecfg.yaml` por cima dos arquivos do submódulo, e `compose/env.sh` define `dc()` = `docker compose -f <base> -f <override>`.
-- **Caminhos:** removidos os caminhos absolutos (`$HOME/workspace/ita/...`) de `up.sh`, `down.sh` e `check.sh`; tudo é relativo à raiz do repositório (`compose/env.sh`).
-- **Teste:** `git clone --recurse-submodules` numa pasta temporária, `compose/up.sh` com volume do MongoDB apagado, smoke test (heartbeat, posição, arm aceito) e `compose/check.sh`: TUDO OK; `down.sh` salvou 183 450 linhas de log e não deixou contêineres.
-- **Lição de processo:** antes de qualquer `git init`, rodar `git rev-parse --show-toplevel` para ver se já está dentro de um repositório.
+## 2026-12-04 — Repository reorganization (flattened root, submodule)
+- **Problem:** the Stage 0 `git init` was done inside `uas-c2-5g-testbed/` without checking that the parent directory was already a repository (remote `origin`, 1 commit). Result: two nested repositories and the `origin` without the project's commits.
+- **Fix:** the remote's repository was cloned again; the `c2-testbed` history came in through `git merge --allow-unrelated-histories` (the 6 commits preserved, paths at the root); the contents of `c2-testbed/` became the root; plans in `docs/`. Full backup of the previous state in `uas-c2-5g-testbed.old/` (outside the repository).
+- **Submodule:** `third_party/free5gc-compose` pinned to v4.3.0 (`887b9a1`), `ignore = dirty` (the NRF rewrites `cert/nrf.pem` at run time). Nothing is edited inside it: the repository's override mounts `gnbcfg.yaml` and `uecfg.yaml` over the submodule's files, and `compose/env.sh` defines `dc()` = `docker compose -f <base> -f <override>`.
+- **Paths:** absolute paths (`$HOME/workspace/ita/...`) removed from `up.sh`, `down.sh` and `check.sh`; everything is relative to the repository root (`compose/env.sh`).
+- **Test:** `git clone --recurse-submodules` into a temporary folder, `compose/up.sh` with the MongoDB volume deleted, smoke test (heartbeat, position, arm accepted) and `compose/check.sh`: ALL OK; `down.sh` saved 183 450 log lines and left no containers.
+- **Process lesson:** before any `git init`, run `git rev-parse --show-toplevel` to see whether you are already inside a repository.
 
-## 2026-12-04 (revisão) — Defeito crítico na sonda: a linha de base do M2 foi medida em rajada
-**Correção de registro.** As entradas "5. Linha de base M2" e "6. Fator de tempo real" acima, e as tabelas do README, afirmavam "5000 amostras, 25 Hz, 200 s". Isso era falso. Os CSVs mostram 5000 envios em **1,71 s** (100 B) e **1,50 s** (24 B), com intervalo entre envios de **0,29 ms** (deveria ser 40 ms). Os valores antigos (p50 0,283/0,259 ms; p99.9 3,138/2,645 ms) medem uma rajada a ~3 kHz e **não são a linha de base**. Também não é verdade que o fator de tempo real foi amostrado "durante a medição".
+## 2026-12-04 (review) — Critical probe defect: the M2 baseline was measured as a burst
+**Record correction.** The entries "5. M2 baseline" and "6. Real-time factor" above, and the README tables, claimed "5000 samples, 25 Hz, 200 s". That was false. The CSVs show 5000 sends in **1.71 s** (100 B) and **1.50 s** (24 B), with an interval between sends of **0.29 ms** (it should be 40 ms). The old values (p50 0.283/0.259 ms; p99.9 3.138/2.645 ms) measure a burst at ~3 kHz and **are not the baseline**. It is also not true that the real-time factor was sampled "during the measurement".
 
-**Causa.** Em `drain()`, o `select` retornava assim que a resposta chegava e a função saía sem esperar o horário do próximo envio: a sonda enviava o pacote seguinte logo após cada resposta (laço pergunta-resposta, não taxa fixa).
+**Cause.** In `drain()`, the `select` returned as soon as the reply arrived and the function exited without waiting for the time of the next send: the probe sent the next packet right after each reply (request-reply loop, not a fixed rate).
 
-**Correção do instrumento (`tools/c2probe.py`):**
-1. `drain_until(prazo)` só retorna depois do prazo, lendo tudo o que chegar no meio-tempo; os envios seguem uma grade fixa `t0 + i/taxa`.
-2. Relógio `CLOCK_MONOTONIC` (`time.monotonic_ns`) no lugar de `time.time_ns`: sem saltos do NTP; continua um só para todos os contêineres.
-3. **Auto-verificação:** ao fim, imprime duração, taxa obtida, intervalo p50/p99 e atraso do agendamento, e sai com código 3 se a taxa desviar >5% da pedida. Testado: loopback a 25 Hz dá 25,000 Hz (rc 0); com tolerância impossível dá rc 3.
+**Instrument fix (`tools/c2probe.py`):**
+1. `drain_until(deadline)` only returns after the deadline, reading everything that arrives in the meantime; sends follow a fixed grid `t0 + i/rate`.
+2. `CLOCK_MONOTONIC` clock (`time.monotonic_ns`) in place of `time.time_ns`: no NTP jumps; still a single one for all containers.
+3. **Self-check:** at the end, prints duration, achieved rate, interval p50/p99 and scheduling delay, and exits with code 3 if the rate deviates >5% from the requested one. Tested: loopback at 25 Hz gives 25.000 Hz (rc 0); with an impossible tolerance it gives rc 3.
 
-**Nova linha de base** (2026-12-04 09:36–09:56 -03; sem tc, sem carga de fundo; PX4 + Gazebo ligados; load avg 2,3; 5000 amostras por execução; taxa obtida 25,000 Hz; duração 199,96 s; 0 perdas; `results/m2_baseline_2026-12-04/`):
+**New baseline** (2026-12-04 09:36–09:56 -03; no tc, no background load; PX4 + Gazebo on; load avg 2.3; 5000 samples per run; achieved rate 25.000 Hz; duration 199.96 s; 0 losses; `results/m2_baseline_2026-12-04/`):
 
-| Pacote | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
+| Packet | RTT p50 | p99 | p99.9 | max | GCS->drone p99 | drone->GCS p99 |
 |---|---|---|---|---|---|---|
-| 100 B | 0,376 ms | 0,941 | 2,073 | 4,905 | 0,573 | 0,401 |
-| 24 B | 0,340 ms | 1,041 | 2,972 | 8,753 | 0,531 | 0,388 |
-| loopback (ruído do instrumento, sem 5G) | 0,068 ms | 0,122 | 0,251 | 2,117 | 0,065 | 0,049 |
+| 100 B | 0.376 ms | 0.941 | 2.073 | 4.905 | 0.573 | 0.401 |
+| 24 B | 0.340 ms | 1.041 | 2.972 | 8.753 | 0.531 | 0.388 |
+| loopback (instrument noise, no 5G) | 0.068 ms | 0.122 | 0.251 | 2.117 | 0.065 | 0.049 |
 
-- O ruído da sonda (loopback) é pequeno frente ao testbed (p99 0,12 ms contra 0,94–1,04 ms), mas o `max` do loopback (2,1 ms) mostra que picos isolados de 1–2 ms podem vir do host, não da 5G. Atraso do agendamento dos envios: p99 0,11–0,16 ms.
-- Com 5000 amostras, o p99.9 repousa em 5 pontos: não citar sem uma execução de ≥30 000 amostras.
-- **Fator de tempo real** do Gazebo, 60 amostras a cada 10 s durante as 3 execuções: min 0,988, p50 1,000, max 1,008; nenhuma abaixo de 0,95.
-- O ping da Etapa 1 (0,687 ms) e esta medição usam métodos diferentes e não são comparáveis.
+- The probe noise (loopback) is small compared with the testbed (p99 0.12 ms against 0.94–1.04 ms), but the loopback `max` (2.1 ms) shows that isolated 1–2 ms spikes may come from the host, not from 5G. Scheduling delay of the sends: p99 0.11–0.16 ms.
+- With 5000 samples, p99.9 rests on 5 points: do not cite it without a run of ≥30 000 samples.
+- Gazebo **real-time factor**, 60 samples every 10 s during the 3 runs: min 0.988, p50 1.000, max 1.008; none below 0.95.
+- The Stage 1 ping (0.687 ms) and this measurement use different methods and are not comparable.
 
-**Dados e integridade.** Os CSVs inválidos foram mantidos em `results/INVALIDO_rajada_2026-12-04/` como evidência. SHA-256 (lista completa em `results/SHA256SUMS`):
+**Data and integrity.** The invalid CSVs were kept in `results/INVALIDO_rajada_2026-12-04/` as evidence. SHA-256 (full list in `results/SHA256SUMS`):
 
 ```
 bad752f875b487218c21868fd591f2dc51e44d56143af9694f37b552dd273ee0  m2_baseline_2026-12-04/baseline_100B_25Hz.csv
 389478784d7e796af854557a7ad72189e5d132ddca81c6f1ecd10b3224a5cc2f  m2_baseline_2026-12-04/baseline_24B_25Hz.csv
 89cf0a59140eaa344a5f9ac688b1b4924d66da35b27368053f07169ed9f3a51d  m2_baseline_2026-12-04/calib_loopback_100B_25Hz.csv
 ```
-**Pendente:** definir onde os dados brutos ficam guardados (release de dados ou repositório de dados). O `compose/baseline_rtt_etapa1.txt` está no git e estes não: inconsistência a resolver.
+**Open:** define where the raw data is kept (data release or data repository). `compose/baseline_rtt_etapa1.txt` is in git and these are not: an inconsistency to resolve.
 
-**Lição de processo:** todo instrumento verifica a si mesmo (taxa obtida, perdas, duração) e é calibrado antes de gerar um número que vai para a tese; e o logbook só afirma o que o dado mostra (duração real do CSV, não a pedida).
+**Process lesson:** every instrument checks itself (achieved rate, losses, duration) and is calibrated before producing a number that goes into the thesis; and the logbook only states what the data shows (the CSV's real duration, not the requested one).
 
-**Outras correções da mesma revisão (itens "importantes" e "menores"):**
-- WebConsole (5000, 2121, 2122) publicado só em `127.0.0.1` (`ports: !override` no override).
-- `up.sh` sobe uma lista explícita de serviços; `n3iwf`, `tngf`, `n3iwue` e `nef` não sobem mais. `check.sh` exige os 16 contêineres esperados (rodando, 0 restarts) e as 2 sessões PDU.
-- Isenção de NAT pool→dn movida para o comando da própria UPF (sobrevive a restart).
-- Digests: `FROM px4io/px4-sitl-gazebo:v1.18.0@sha256:3b8c02…`, `FROM python:3.12-slim@sha256:5b5fe8…`, `mavsdk==3.17.4`. Scripts do host usam a imagem local `c2-host-tools:1` (`host/Dockerfile`, base `ubuntu:22.04@sha256:1ec65b…`, construída uma vez; depois funcionam sem rede). `dkms-register-gtp5g.sh` agora ABORTA se o commit da tag do gtp5g mudar. Pacotes `apt` dentro das imagens ainda não têm versão fixada (lacuna conhecida).
-- `provision-subscribers.sh`: o contador de falhas funciona sob `set -e`; só 404 significa "ainda não existe".
-- `load-modules.sh`: `lsmod | grep -q` trocado; `uecfg.yaml` sem `127.0.0.1` e sem `default-nssai`.
-- ShellCheck (`-S warning`) limpo e em GitHub Action (`.github/workflows/shellcheck.yml`).
+**Other corrections from the same review ("important" and "minor" items):**
+- WebConsole (5000, 2121, 2122) published only on `127.0.0.1` (`ports: !override` in the override).
+- `up.sh` brings up an explicit list of services; `n3iwf`, `tngf`, `n3iwue` and `nef` no longer come up. `check.sh` requires the 16 expected containers (running, 0 restarts) and the 2 PDU sessions.
+- NAT exemption pool→dn moved into the UPF's own command (survives a restart).
+- Digests: `FROM px4io/px4-sitl-gazebo:v1.18.0@sha256:3b8c02…`, `FROM python:3.12-slim@sha256:5b5fe8…`, `mavsdk==3.17.4`. Host scripts use the local image `c2-host-tools:1` (`host/Dockerfile`, base `ubuntu:22.04@sha256:1ec65b…`, built once; afterwards they work without network). `dkms-register-gtp5g.sh` now ABORTS if the gtp5g tag's commit changes. `apt` packages inside the images still have no pinned version (known gap).
+- `provision-subscribers.sh`: the failure counter works under `set -e`; only 404 means "does not exist yet".
+- `load-modules.sh`: `lsmod | grep -q` replaced; `uecfg.yaml` without `127.0.0.1` and without `default-nssai`.
+- ShellCheck (`-S warning`) clean and in a GitHub Action (`.github/workflows/shellcheck.yml`).
 
-## 2026-12-04 — M2 fechado: verificação cruzada, pcap, política de dados
-**Verificação cruzada sonda × C2 real** (`tools/m2-crosscheck.sh`, run `m2_crosscheck_2026-12-04`; 25 Hz, 40 s por fase; taxa obtida 25,000 Hz nas 4 medições; 0 perdas; 1000 amostras cada). A sonda (`c2probe`, 100 B) e o MAVLink TIMESYNC (PX4 devolve o `ts1` recebido) rodaram JUNTOS, pelo mesmo caminho 5G:
+## 2026-12-04 — M2 closed: cross-check, pcap, data policy
+**Probe × real C2 cross-check** (`tools/m2-crosscheck.sh`, run `m2_crosscheck_2026-12-04`; 25 Hz, 40 s per phase; achieved rate 25.000 Hz in all 4 measurements; 0 losses; 1000 samples each). The probe (`c2probe`, 100 B) and MAVLink TIMESYNC (PX4 returns the received `ts1`) ran TOGETHER, over the same 5G path:
 
-| Fase | c2probe RTT p50 / p99 | TIMESYNC RTT p50 / p99 |
+| Phase | c2probe RTT p50 / p99 | TIMESYNC RTT p50 / p99 |
 |---|---|---|
-| A: sem perturbação | 0,294 / 0,496 ms | 0,364 / 0,521 ms |
-| B: +10 ms (`tc netem` na `uesimtun1`) | 10,364 / 10,462 ms | 10,394 / 10,551 ms |
-| deslocamento A→B (p50) | +10,070 ms | +10,030 ms |
+| A: no perturbation | 0.294 / 0.496 ms | 0.364 / 0.521 ms |
+| B: +10 ms (`tc netem` on `uesimtun1`) | 10.364 / 10.462 ms | 10.394 / 10.551 ms |
+| shift A→B (p50) | +10.070 ms | +10.030 ms |
 
-Os dois instrumentos seguem o atraso injetado com diferença <0,04 ms; o TIMESYNC fica 0,03–0,07 ms acima da sonda (processamento no PX4). O netem foi removido ao fim (qdisc voltou a `fq_codel`, o padrão). Este experimento usa `tc` só para validar o instrumento; o rádio abstrato continua sendo assunto do M3.
+Both instruments follow the injected delay with a difference <0.04 ms; TIMESYNC sits 0.03–0.07 ms above the probe (processing in PX4). The netem was removed at the end (qdisc back to `fq_codel`, the default). This experiment uses `tc` only to validate the instrument; the abstract radio remains the subject of M3.
 
-**GTP-U decodificado** (`results/m2_crosscheck_2026-12-04/gtp_mavlink.pcap`, capturado no bridge do núcleo, fase A): 20 502 pacotes GTP-U em 2 TEIDs (0x2 e 0x6). Fluxo interno `10.61.0.1:18570 → 10.100.201.18:14550`: 17 502 pacotes, todos com primeiro byte `0xfd` (MAVLink v2), decodificados em ATTITUDE, LOCAL_POSITION_NED, GLOBAL_POSITION_INT, SERVO_OUTPUT_RAW, TIMESYNC e outras. Observação: o tshark 4.4.19 da imagem da GCS não tem dissector MAVLink; ele decodifica o GTP e o UDP interno (`-d udp.port==2152,gtp`), e o `pymavlink` decodifica o payload (`tools/pcap-mavlink-summary.sh`).
+**GTP-U decoded** (`results/m2_crosscheck_2026-12-04/gtp_mavlink.pcap`, captured on the core bridge, phase A): 20 502 GTP-U packets in 2 TEIDs (0x2 and 0x6). Inner flow `10.61.0.1:18570 → 10.100.201.18:14550`: 17 502 packets, all with first byte `0xfd` (MAVLink v2), decoded as ATTITUDE, LOCAL_POSITION_NED, GLOBAL_POSITION_INT, SERVO_OUTPUT_RAW, TIMESYNC and others. Note: tshark 4.4.19 in the GCS image has no MAVLink dissector; it decodes the GTP and the inner UDP (`-d udp.port==2152,gtp`), and `pymavlink` decodes the payload (`tools/pcap-mavlink-summary.sh`).
 
-**Política de dados** (`docs/DATA.md`): manifestos (SHA-256, metadados, resumos) em `data/manifests/` no git; dados brutos em GitHub Release por marco (`data-m2`); Zenodo na publicação. `compose/baseline_rtt_etapa1.txt` saiu do working tree e foi para `results/etapa1_historico/` (marcado histórico: ICMP, rede única, não comparável); ele continua no histórico do git anterior a este commit (histórico não reescrito). SHA-256 dos pacotes para a release (criação da release: por quem tem `gh` autenticado):
+**Data policy** (`docs/DATA.md`): manifests (SHA-256, metadata, summaries) in `data/manifests/` in git; raw data in a GitHub Release per milestone (`data-m2`); Zenodo at publication. `compose/baseline_rtt_etapa1.txt` left the working tree and went to `results/etapa1_historico/` (marked historical: ICMP, single network, not comparable); it remains in the git history before this commit (history not rewritten). SHA-256 of the packages for the release (release creation: by whoever has an authenticated `gh`):
 
 ```
 19830ed06fb3f87f44a8bb7ba7ee6e900f4aed753f351cb20f07ff0128358111  data-m2-baseline.tar.gz
@@ -309,98 +311,98 @@ dc229469d614cd6d57befe96427e19fead0ede72010f288ba0541bd86431d412  data-m2-etapa1
 e48718e4150a3c840d79ffc70f1076ef95310a77a88377168e853dcbb8f7900f  data-m2-invalido-rajada.tar.gz
 ```
 
-**Pacotes apt/pip das imagens:** digests das imagens base fixados; versões dos pacotes não. Em vez de fixar versão por versão, `tools/image-manifest.sh` grava `dpkg-query -W` e `pip freeze` de cada imagem em `data/manifests/images/` para comparar se um rebuild mudar algo.
+**apt/pip packages of the images:** base image digests pinned; package versions not. Instead of pinning version by version, `tools/image-manifest.sh` records `dpkg-query -W` and `pip freeze` of each image in `data/manifests/images/` to compare whether a rebuild changes anything.
 
-**Nota sobre o `uecfg.yaml`:** a limpeza (remoção do `127.0.0.1` em `gnbSearchList` e do `default-nssai`) foi feita depois da Etapa 1 e não afeta nenhum resultado em uso: os dados da Etapa 1 são históricos e as medições do M2 foram feitas já com o arquivo limpo (`check.sh` com as 2 sessões PDU).
+**Note on `uecfg.yaml`:** the cleanup (removal of `127.0.0.1` in `gnbSearchList` and of `default-nssai`) was done after Stage 1 and does not affect any result in use: the Stage 1 data are historical and the M2 measurements were made already with the clean file (`check.sh` with the 2 PDU sessions).
 
-**M2 fechado.** Critérios: (1) heartbeat, posição e arm pela GCS; (2) MAVLink dentro do GTP-U, decodificado; (3) linha de base válida anotada (25 Hz, 200 s, auto-verificada, calibrada por loopback); (4) fator de tempo real ≈ 1 (0,988–1,008); mais isolamento por topologia testado ativamente. Limitação conhecida: p99.9 com 5000 amostras repousa em 5 pontos; uma execução de ≥30 000 amostras fica para quando for citar caudas na tese.
+**M2 closed.** Criteria: (1) heartbeat, position and arm from the GCS; (2) MAVLink inside GTP-U, decoded; (3) valid baseline recorded (25 Hz, 200 s, self-checked, calibrated by loopback); (4) real-time factor ≈ 1 (0.988–1.008); plus isolation by topology actively tested. Known limitation: p99.9 with 5000 samples rests on 5 points; a run of ≥30 000 samples is left for when tails are to be cited in the thesis.
 
-## 2026-12-04 — Modo de energia da CPU (decisão preparada, medição pendente) e desenho do M3
-**Modo de energia.** Hipótese: o p50 subiu de ~0,28 ms (rajada) para ~0,38 ms (25 Hz) porque as pausas entre pacotes deixam a CPU entrar em C-states. Opção adotada: **(a) para os experimentos, com (b) sempre**.
-- (b) `tools/run-meta.sh` grava, em todo `meta.txt`: data, uptime, commit, IDs das imagens, governador, driver, turbo, perfil de plataforma, C-states e `perf_mode=applied|not_applied`. O `m2-crosscheck.sh` já o usa.
-- (a) `host/perf-mode.sh status|verify|set|restore`: governador `performance` e C-states com latência > 10 µs desligados (mantém POLL e C1), aplicados por contêiner privilegiado (sem sudo), estado original salvo em `host/.perf-mode.saved` (git-ignorado) e restaurado por `restore`. `compose/up.sh` o chama com `C2_PERF_MODE=1`; `compose/check.sh` o confere e falha com `C2_REQUIRE_PERF=1`. **Padrão: o host não é alterado** (o host é um laptop com Wi-Fi; mudar energia é decisão sua).
-- Medida que decide: `tools/perf-ab.sh` repete a linha de base de 100 B (25 Hz × 200 s, mais calibração em loopback) nas condições A (como o host está) e B (performance), e restaura o estado ao final.
-- **Estado: NÃO executado.** O pedido de aprovação para ler `/sys/devices/system/cpu` expirou sem resposta, e a escrita em `/sys` exige um contêiner privilegiado. Os scripts passaram em `bash -n` e ShellCheck, mas `perf-mode.sh` e `perf-ab.sh` ainda não rodaram. Critério de decisão: se p50 e p99 da condição B diferirem de forma relevante de A (acima do ruído medido no loopback), o modo performance passa a ser obrigatório nos experimentos.
+## 2026-12-04 — CPU power mode (decision prepared, measurement pending) and M3 design
+**Power mode.** Hypothesis: the p50 rose from ~0.28 ms (burst) to ~0.38 ms (25 Hz) because the pauses between packets let the CPU enter C-states. Option adopted: **(a) for the experiments, with (b) always**.
+- (b) `tools/run-meta.sh` records, in every `meta.txt`: date, uptime, commit, image IDs, governor, driver, turbo, platform profile, C-states and `perf_mode=applied|not_applied`. `m2-crosscheck.sh` already uses it.
+- (a) `host/perf-mode.sh status|verify|set|restore`: `performance` governor and C-states with latency > 10 µs disabled (keeps POLL and C1), applied by a privileged container (no sudo), original state saved in `host/.perf-mode.saved` (git-ignored) and restored by `restore`. `compose/up.sh` calls it with `C2_PERF_MODE=1`; `compose/check.sh` checks it and fails with `C2_REQUIRE_PERF=1`. **Default: the host is not changed** (the host is a laptop with Wi-Fi; changing power settings is your decision).
+- Deciding measurement: `tools/perf-ab.sh` repeats the 100 B baseline (25 Hz × 200 s, plus loopback calibration) under conditions A (as the host is) and B (performance), and restores the state at the end.
+- **Status: NOT run.** The approval request to read `/sys/devices/system/cpu` expired without an answer, and writing to `/sys` requires a privileged container. The scripts passed `bash -n` and ShellCheck, but `perf-mode.sh` and `perf-ab.sh` have not run yet. Decision criterion: if the p50 and p99 of condition B differ meaningfully from A (above the noise measured on loopback), performance mode becomes mandatory in the experiments.
 
-**Desenho do M3 (decisão registrada; implementação só sob comando).** Ficar no compose, sem Containernet. Modelo: "uma célula = uma classe de fila no enlace de rádio do nó gNB". Downlink: `tc` HTB na saída da interface do gNB na rede `ran`, uma classe por célula, UE alocado por filtro (IP do UE na `ran`). Uplink: ingress redirecionado a uma IFB com as mesmas classes. H0: mover o filtro do UE entre classes, com descarte durante T_HO. Escopo: uma célula, sem carga; um controlador Python (pyroute2) atualiza a taxa da classe a cada Δt (100 ms) a partir de um trace; o `check.sh` confirma que há `tc` só no enlace `ran` e nada no N3 (GTP-U, `privnet`); validação por degraus conhecidos.
-Pontos a tratar no projeto, levantados na revisão do desenho:
-1. **Um degrau de capacidade só aparece como atraso se a taxa chegar perto da carga oferecida.** A sonda (25 Hz × 100 B ≈ 20 kb/s) não enche fila. Sem carga, o efeito visível é o atraso de serialização: ≈ (tamanho + sobrecarga) × 8 / taxa (100 B a 100 kb/s ≈ 8 ms, a 1 Mb/s ≈ 0,8 ms). O trace de validação precisa de degraus que levem a taxa a valores onde isso apareça (centenas de kb/s a poucos Mb/s), e o atraso esperado deve ser calculado antes e comparado com o medido.
-2. **O RLS (UDP/4997) carrega dados e controle (heartbeats do UE).** Taxa muito baixa ou fila longa pode causar perda de heartbeat e o UE declarar falha do enlace de rádio. Definir piso de taxa e tamanho de fila, e registrar o que foi escolhido.
-3. **O tc molda os bytes encapsulados (RLS + UDP/IP), não o payload do usuário.** A sobrecarga entra na conta do item 1.
-4. **O atraso por fila depende do qdisc da folha** (tamanho da fila): fixar e registrar (por exemplo `bfifo limit`), em vez de deixar o padrão.
-5. O controlador deve medir e registrar a taxa de atualização realmente obtida (como a sonda), por causa do mesmo risco de falha silenciosa.
+**M3 design (decision recorded; implementation only on command).** Stay in the compose, without Containernet. Model: "one cell = one queue class on the radio link of the gNB node". Downlink: `tc` HTB on the output of the gNB interface on the `ran` network, one class per cell, UE allocated by filter (the UE's IP on the `ran`). Uplink: ingress redirected to an IFB with the same classes. HO: move the UE's filter between classes, with drop during T_HO. Scope: one cell, no load; a Python controller (pyroute2) updates the class rate every Δt (100 ms) from a trace; `check.sh` confirms that there is `tc` only on the `ran` link and nothing on N3 (GTP-U, `privnet`); validation by known steps.
+Points to handle in the design, raised in the design review:
+1. **A capacity step only shows up as delay if the rate gets close to the offered load.** The probe (25 Hz × 100 B ≈ 20 kb/s) does not fill a queue. Without load, the visible effect is the serialization delay: ≈ (size + overhead) × 8 / rate (100 B at 100 kb/s ≈ 8 ms, at 1 Mb/s ≈ 0.8 ms). The validation trace needs steps that bring the rate to values where this shows (hundreds of kb/s to a few Mb/s), and the expected delay must be computed beforehand and compared with the measured one.
+2. **The RLS (UDP/4997) carries data and control (UE heartbeats).** A very low rate or a long queue can cause heartbeat loss and the UE declaring radio link failure. Define a rate floor and queue size, and record what was chosen.
+3. **tc shapes the encapsulated bytes (RLS + UDP/IP), not the user payload.** The overhead goes into the computation of item 1.
+4. **The queue delay depends on the leaf qdisc** (queue size): fix and record it (for example `bfifo limit`), instead of leaving the default.
+5. The controller must measure and record the update rate actually obtained (like the probe), because of the same risk of silent failure.
 
-## 2026-12-04 — Modo de energia da CPU: medida e decisão
-`tools/perf-ab.sh` (rodado por você no seu terminal; run `perf_ab_2026-12-04`; 100 B, 25 Hz, 200 s, taxa obtida 25,000 Hz nas 4 medições, 0 perdas, fator de tempo real 1,0001 e 0,9999):
+## 2026-12-04 — CPU power mode: measurement and decision
+`tools/perf-ab.sh` (run by you in your terminal; run `perf_ab_2026-12-04`; 100 B, 25 Hz, 200 s, achieved rate 25.000 Hz in all 4 measurements, 0 losses, real-time factor 1.0001 and 0.9999):
 
-| Condição | RTT p50 | p99 | p99.9 | loopback p50 / p99 |
+| Condition | RTT p50 | p99 | p99.9 | loopback p50 / p99 |
 |---|---|---|---|---|
-| A: como estava | 0,280 ms | 0,856 | 2,751 | 0,060 / 0,200 |
-| B: governador performance + C-states >10 µs desligados | 0,301 ms | 0,833 | 2,007 | 0,060 / 0,242 |
-| B − A | +0,021 | −0,023 | −0,744 | 0 / +0,042 |
+| A: as it was | 0.280 ms | 0.856 | 2.751 | 0.060 / 0.200 |
+| B: performance governor + C-states >10 µs disabled | 0.301 ms | 0.833 | 2.007 | 0.060 / 0.242 |
+| B − A | +0.021 | −0.023 | −0.744 | 0 / +0.042 |
 
-**Decisão:** o modo performance **não melhora a medida** além do ruído (p50 e p99 diferem menos que a variação do próprio loopback). A hipótese "o p50 subiu de 0,28 para 0,38 ms por causa dos C-states" não se sustenta: a mesma condição A deu p50 de 0,376 ms na linha de base de ontem e 0,280 ms hoje, ou seja, a variação **entre execuções** (≈0,1 ms no p50) é maior que o efeito dos C-states. Consequências: (1) `perf-mode` continua opcional e desligado por padrão; (2) (b) vale sempre: todo `meta.txt` registra o estado; (3) comparações no M3 devem ser entre condições medidas **em sequência no mesmo boot**, com repetições, e não contra a linha de base de outro dia; (4) a variação entre execuções precisa de uma estimativa própria (repetir a mesma condição N vezes) antes de atribuir qualquer diferença de ~0,1 ms ao tc. Limitação: um único par A/B; não exclui efeito pequeno (<0,05 ms).
+**Decision:** performance mode **does not improve the measurement** beyond the noise (p50 and p99 differ by less than the variation of the loopback itself). The hypothesis "the p50 rose from 0.28 to 0.38 ms because of C-states" does not hold: the same condition A gave a p50 of 0.376 ms in yesterday's baseline and 0.280 ms today, that is, the variation **between runs** (≈0.1 ms in the p50) is larger than the effect of the C-states. Consequences: (1) `perf-mode` stays optional and off by default; (2) (b) always applies: every `meta.txt` records the state; (3) comparisons in M3 must be between conditions measured **in sequence on the same boot**, with repetitions, and not against another day's baseline; (4) the variation between runs needs its own estimate (repeat the same condition N times) before attributing any ~0.1 ms difference to tc. Limitation: a single A/B pair; it does not exclude a small effect (<0.05 ms).
 
-**Novo nos metadados (`tools/run-meta.sh`):** `ac_power` (tomada/bateria, via `/sys/class/power_supply`), temperatura das zonas térmicas e frequência real da CPU (média/máx.), gravadas no início (`meta.txt`) e no fim (`meta_fim*.txt`). Regra: **medir sempre na tomada**; `perf-ab.sh` e `m2-crosscheck.sh` recusam rodar na bateria (`--check-ac`). Registrada em `docs/DATA.md`.
-**Alerta térmico:** logo após o `down.sh`, com o stack parado, as zonas térmicas marcavam 87–88 °C (`x86_pkg_temp` 87 °C) e a frequência média 4,2 GHz (ac_power=online). Temperatura nessa faixa em repouso é alta e pode causar limitação térmica sob carga; comparar `meta.txt` e `meta_fim*.txt` nas próximas medições.
+**New in the metadata (`tools/run-meta.sh`):** `ac_power` (plugged in/battery, via `/sys/class/power_supply`), temperature of the thermal zones and actual CPU frequency (mean/max), recorded at the start (`meta.txt`) and at the end (`meta_fim*.txt`). Rule: **always measure plugged in**; `perf-ab.sh` and `m2-crosscheck.sh` refuse to run on battery (`--check-ac`). Recorded in `docs/DATA.md`.
+**Thermal alert:** right after `down.sh`, with the stack stopped, the thermal zones read 87–88 °C (`x86_pkg_temp` 87 °C) and the mean frequency 4.2 GHz (ac_power=online). A temperature in that range at rest is high and can cause thermal throttling under load; compare `meta.txt` and `meta_fim*.txt` in the next measurements.
 
-## 2026-12-04 — M3: rádio abstrato no enlace ran do gNB (uma célula, sem carga)
-**Desenho:** compose, sem Containernet. Célula = classe HTB no enlace `ran` do gNB; folha `netem rate R limit 50` (serialização e fila; HTB sozinho não atrasa pacote isolado). Downlink na saída de `eth0` (ran) do gNB; uplink na entrada, redirecionado (mirred) para `ifb0`. Filtros u32 só para RLS (UDP/4997) do/para o IP do UE na ran. N3 (privnet) e UPF sem tc. Controlador `tools/cellctl.py` (contêiner `cell`, netns do gNB), Δt = 100 ms, auto-verificado (sai com 3 se a taxa de atualização desviar >5%). Módulos ifb, sch_htb, sch_netem, cls_u32, act_mirred, sch_ingress carregados por `host/load-modules.sh`.
+## 2026-12-04 — M3: abstract radio on the gNB's ran link (one cell, no load)
+**Design:** compose, without Containernet. Cell = HTB class on the gNB's `ran` link; leaf `netem rate R limit 50` (serialization and queue; HTB alone does not delay an isolated packet). Downlink on the output of the gNB's `eth0` (ran); uplink on the input, redirected (mirred) to `ifb0`. u32 filters only for RLS (UDP/4997) to/from the UE's IP on the ran. N3 (privnet) and UPF without tc. Controller `tools/cellctl.py` (container `cell`, gNB netns), Δt = 100 ms, self-checked (exits with 3 if the update rate deviates >5%). Modules ifb, sch_htb, sch_netem, cls_u32, act_mirred, sch_ingress loaded by `host/load-modules.sh`.
 
-**Números do RLS lidos no código** (UERANSIM master `4f45e18f`, o binário da imagem reporta v3.3.0): `src/ue/rls/udp_task.cpp` linhas 21-23 e `src/gnb/rls/udp_task.cpp` linhas 23-25: `LOOP_PERIOD = 1000` ms (heartbeat a cada 1 s), `RECEIVE_TIMEOUT = 200` ms, `HEARTBEAT_THRESHOLD = 2000` ms (célula perdida após 2 s sem ack). Formato da PDU: `src/lib/rls/rls_pdu.cpp` (`EncodeRlsMessage`). Conta de sobrecarga e previsão em `tools/overhead.md`, escrita ANTES do teste formal. Piso de taxa 100 kb/s com fila de 50 pacotes (backlog máx. 0,78 s < 2 s).
+**RLS numbers read in the code** (UERANSIM master `4f45e18f`, the image's binary reports v3.3.0): `src/ue/rls/udp_task.cpp` lines 21-23 and `src/gnb/rls/udp_task.cpp` lines 23-25: `LOOP_PERIOD = 1000` ms (heartbeat every 1 s), `RECEIVE_TIMEOUT = 200` ms, `HEARTBEAT_THRESHOLD = 2000` ms (cell lost after 2 s without ack). PDU format: `src/lib/rls/rls_pdu.cpp` (`EncodeRlsMessage`). Overhead computation and prediction in `tools/overhead.md`, written BEFORE the formal test. Rate floor 100 kb/s with a queue of 50 packets (max backlog 0.78 s < 2 s).
 
-**Achados no desenvolvimento** (revisão 1 do modelo, registrada antes do teste formal):
-1. O uplink não carrega ack de PDU: o modelo é `RTT_added = 2 × 196 B × 8 / R`.
-2. Pane de ~100 ms uma vez por segundo no uplink: o filtro casava todo pacote do IP do UE, e o drone compartilha o netns do UE; a descoberta multicast do Gazebo (239.255.0.7, ~67 pkt/s) enchia a fila. Correção: filtro só UDP/4997 e `GZ_IP=127.0.0.1` no drone. O `check.sh` agora confere que a ran só carrega RLS.
-3. A telemetria MAVLink do PX4 mede ~593 kb/s e 445 pkt/s no uplink: satura 1 Mb/s e 100 kb/s. O teste "sem carga" para o link MAVLink da GCS (`px4-mavlink stop -u 18570`); no M4 esse fluxo é carga real.
-4. O pyroute2 0.9.5 devolve ERANGE (34) em qualquer mudança de taxa do netem (change/replace, com e sem limit/delay); a CLI do `tc` funciona. O controlador usa a CLI; chamada p99 = 2,8 ms, dentro de Δt = 100 ms. O pyroute2 saiu da imagem.
-5. `cellctl setup` não era idempotente (`replace` do HTB falha se a árvore existe). Agora limpa antes.
+**Findings during development** (revision 1 of the model, recorded before the formal test):
+1. The uplink carries no PDU ack: the model is `RTT_added = 2 × 196 B × 8 / R`.
+2. Stall of ~100 ms once per second on the uplink: the filter matched every packet from the UE's IP, and the drone shares the UE's netns; Gazebo's multicast discovery (239.255.0.7, ~67 pkt/s) filled the queue. Fix: filter only UDP/4997 and `GZ_IP=127.0.0.1` on the drone. `check.sh` now checks that the ran carries only RLS.
+3. PX4's MAVLink telemetry measures ~593 kb/s and 445 pkt/s on the uplink: it saturates 1 Mb/s and 100 kb/s. The "no load" test stops the GCS's MAVLink link (`px4-mavlink stop -u 18570`); in M4 this flow is real load.
+4. pyroute2 0.9.5 returns ERANGE (34) on any netem rate change (change/replace, with and without limit/delay); the `tc` CLI works. The controller uses the CLI; call p99 = 2.8 ms, within Δt = 100 ms. pyroute2 was removed from the image.
+5. `cellctl setup` was not idempotent (HTB `replace` fails if the tree exists). It now cleans up first.
 
-**Teste formal** (`tools/m3-step.sh`, run `m3_step_2026-12-04`; trace 1 Mb/s → 100 kb/s → 1 Mb/s, 30 s cada; referência a 100 Mb/s no mesmo boot, mediana 0,471 ms; sonda 25,000 Hz, 2450 envios, 0 perdas; controlador 10,000 Hz, 900 ticks, atraso do tick p99 0,12 ms; fila 50 pacotes; ac_power=online; perf_mode=not_applied; nenhuma linha de falha de enlace de rádio no UE e no gNB):
+**Formal test** (`tools/m3-step.sh`, run `m3_step_2026-12-04`; trace 1 Mb/s → 100 kb/s → 1 Mb/s, 30 s each; reference at 100 Mb/s on the same boot, median 0.471 ms; probe 25.000 Hz, 2450 sends, 0 losses; controller 10.000 Hz, 900 ticks, tick delay p99 0.12 ms; queue 50 packets; ac_power=online; perf_mode=not_applied; no radio link failure line in the UE and the gNB):
 
-| Degrau | R | previsto | medido (mediana − ref.) | erro |
+| Step | R | predicted | measured (median − ref.) | error |
 |---|---|---|---|---|
-| 0–30 s | 1 Mb/s | 3,136 ms | 3,098 ms | −1,2% |
-| 30–60 s | 100 kb/s | 31,360 ms | 31,353 ms | −0,0% |
-| 60–90 s | 1 Mb/s | 3,136 ms | 3,105 ms | −1,0% |
+| 0–30 s | 1 Mb/s | 3.136 ms | 3.098 ms | −1.2% |
+| 30–60 s | 100 kb/s | 31.360 ms | 31.353 ms | −0.0% |
+| 60–90 s | 1 Mb/s | 3.136 ms | 3.105 ms | −1.0% |
 
-Tolerância combinada ±10%: os três degraus passam. A captura da ran confirma a ausência de ack de PDU. Linha secundária a ~37 ms no degrau baixo = espera atrás do heartbeat (5,4 ms a 100 kb/s). Gráfico: `results/m3_step_2026-12-04/rtt_vs_trace.png` (na release de dados).
+Combined tolerance ±10%: all three steps pass. The ran capture confirms the absence of a PDU ack. Secondary line at ~37 ms in the low step = wait behind the heartbeat (5.4 ms at 100 kb/s). Plot: `results/m3_step_2026-12-04/rtt_vs_trace.png` (in the data release).
 
-**M3 pronto** pelos critérios: o RTT acompanha o trace onde ele manda, dentro de ±10%; nenhum RLF; metadados com modo de energia, alimentação, temperatura, taxa de atualização obtida e tamanho da fila. **Limitações:** uma célula só, sem carga, uma execução; o H0 (troca de filtro entre classes com descarte em T_HO) não foi implementado; a telemetria do PX4 foi desligada, e no M4 ela precisa entrar como carga.
-Complemento do M3: temperatura do pacote da CPU 85 °C no início e 76 °C no fim, frequência média 4,08 → 4,20 GHz (sem sinal de limitação térmica); fator de tempo real do Gazebo 1,0008 no fim. Pacote para a release: `7bb69201021ebe56abfbaf7b4e9a857a87fac0363cba3d3b1656fdb71ec01706  data-m3-step.tar.gz`.
+**M3 ready** by the criteria: the RTT follows the trace where it commands, within ±10%; no RLF; metadata with power mode, power supply, temperature, achieved update rate and queue size. **Limitations:** a single cell, no load, a single run; HO (filter switch between classes with drop in T_HO) was not implemented; PX4 telemetry was turned off, and in M4 it needs to come in as load.
+M3 addendum: CPU package temperature 85 °C at the start and 76 °C at the end, mean frequency 4.08 → 4.20 GHz (no sign of thermal throttling); Gazebo real-time factor 1.0008 at the end. Package for the release: `7bb69201021ebe56abfbaf7b4e9a857a87fac0363cba3d3b1656fdb71ec01706  data-m3-step.tar.gz`.
 
-## 2026-12-04 — M3: pontos fora do padrão, transitório e 5 repetições
-**Regra:** nenhum ponto fora do padrão fica sem explicação ou sem a marca "não explicado". `tools/m3-outliers.py` classifica, em toda execução, cada amostra com RTT > mediana do degrau + 1,0 ms, usando a captura da ran (`ran_frames.tsv`). Na eth0 do gNB, o quadro gNB→UE é registrado ao sair do qdisc e o quadro UE→gNB ao chegar (antes do ifb). A sonda é casada pelo número de sequência dentro do payload RLS.
+## 2026-12-04 — M3: outliers, transient and 5 repetitions
+**Rule:** no outlier is left without an explanation or without the mark "not explained". `tools/m3-outliers.py` classifies, in every run, each sample with RTT > step median + 1.0 ms, using the ran capture (`ran_frames.tsv`). On the gNB's eth0, the gNB→UE frame is recorded when it leaves the qdisc and the UE→gNB frame when it arrives (before the ifb). The probe is matched by the sequence number inside the RLS payload.
 
-**1. Os ~48 ms da primeira execução (seq 973, 1223, 1473; t = 38,8 / 48,8 / 58,8 s): explicados.** Hipótese confirmada: dois quadros de controle seguidos. A cada 10 s o gNB envia o broadcast de informação de sistema, MIB (quadro de 71 B) e SIB1 (156 B), como RRC (`pduType = 1`). Código: UERANSIM `src/gnb/rrc/task.cpp:19` (`TIMER_PERIOD_SI_BROADCAST = 10'000`) e `src/gnb/rrc/broadcast.cpp:115-116`. Na captura, a pergunta da sonda sai da fila 15,7 ms depois do SIB1, que sai 12,5 ms depois do MIB: até 5,68 + 12,48 = 18,16 ms de fila à frente, contra +15,5 / +16,5 / +17,5 ms medidos na ida. O excesso cresce ~1 ms a cada 10 s porque o timer do gNB deriva ~1 ms por período em relação à grade da sonda. Hipóteses descartadas: atualização do tc (as únicas mudanças foram em 30,0 s e 60,0 s) e evento do host (a fila à frente aparece na captura). A colisão da SI com a sonda depende da fase entre o timer do gNB e a grade da sonda, fixa dentro de uma execução. Na primeira execução as 3 SI do degrau baixo colidiram; nas repetições 1 a 4, nenhuma; na 5, as 3 colidiram parcialmente (só o SIB1 à frente, +4,0 a +5,5 ms, classe "RRC").
+**1. The ~48 ms of the first run (seq 973, 1223, 1473; t = 38.8 / 48.8 / 58.8 s): explained.** Hypothesis confirmed: two control frames in a row. Every 10 s the gNB sends the system information broadcast, MIB (71 B frame) and SIB1 (156 B), as RRC (`pduType = 1`). Code: UERANSIM `src/gnb/rrc/task.cpp:19` (`TIMER_PERIOD_SI_BROADCAST = 10'000`) and `src/gnb/rrc/broadcast.cpp:115-116`. In the capture, the probe's request leaves the queue 15.7 ms after the SIB1, which leaves 12.5 ms after the MIB: up to 5.68 + 12.48 = 18.16 ms of queue ahead, against +15.5 / +16.5 / +17.5 ms measured in the GCS->drone direction. The excess grows ~1 ms every 10 s because the gNB's timer drifts ~1 ms per period relative to the probe's grid. Hypotheses discarded: tc update (the only changes were at 30.0 s and 60.0 s) and host event (the queue ahead appears in the capture). The collision of the SI with the probe depends on the phase between the gNB's timer and the probe's grid, fixed within a run. In the first run the 3 SIs of the low step collided; in repetitions 1 to 4, none; in 5, the 3 collided partially (only the SIB1 ahead, +4.0 to +5.5 ms, class "RRC").
 
-**Banda de ~37 ms: mecanismo.** Em cada execução, 27 amostras do degrau de 100 kb/s (≈1 por segundo) esperam atrás de um heartbeat do UE (quadro de 67 B, 5,36 ms). Quase todo heartbeat (27 de ~28) colide, por causa do laço do UE: em `src/ue/rls/udp_task.cpp` (`onLoop`), o heartbeat sai quando o laço acorda, e o laço acorda ao receber um pacote, como a pergunta da sonda. O heartbeat sai logo antes da resposta. Isso é inferência a partir do código e da captura (o heartbeat chega ao gNB pouco antes da resposta).
+**~37 ms band: mechanism.** In each run, 27 samples of the 100 kb/s step (≈1 per second) wait behind a UE heartbeat (67 B frame, 5.36 ms). Almost every heartbeat (27 of ~28) collides, because of the UE's loop: in `src/ue/rls/udp_task.cpp` (`onLoop`), the heartbeat leaves when the loop wakes up, and the loop wakes up on receiving a packet, such as the probe's request. The heartbeat leaves right before the reply. This is inference from the code and the capture (the heartbeat reaches the gNB shortly before the reply).
 
-**Consequência para o M5:** 27 de 700 amostras (3,9%) > 1%, então **o p99 do degrau de 100 kb/s (37,1 ms) é o heartbeat do RLS**, e não a fila de dados. Heartbeat RLS e MIB/SIB1 na fila dos dados são artefatos do UERANSIM. Decisão (sua, nesta data): separar o controle do RLS numa classe de prioridade estrita. Ver entrada seguinte.
+**Consequence for M5:** 27 of 700 samples (3.9%) > 1%, so **the p99 of the 100 kb/s step (37.1 ms) is the RLS heartbeat**, and not the data queue. RLS heartbeat and MIB/SIB1 in the data queue are UERANSIM artifacts. Decision (yours, on this date): separate the RLS control into a strict-priority class. See next entry.
 
-**2. Transitório (`m3-analyze.py`):** T90 = tempo entre a mudança do trace e o primeiro envio da sonda a partir do qual 3 amostras seguidas passam de old + 0,9 (new − old). Também registra o atraso de aplicação do tc. Sem carga, T90 é igual ao atraso até a primeira amostra (fase da sonda, resolução 40 ms): a fila não enche, e o transitório da rede fica abaixo da resolução. Com carga (M4), a mesma medida mostra o enchimento da fila.
+**2. Transient (`m3-analyze.py`):** T90 = time between the trace change and the first probe send from which 3 consecutive samples exceed old + 0.9 (new − old). It also records the application delay of tc. Without load, T90 equals the delay until the first sample (probe phase, 40 ms resolution): the queue does not fill, and the network transient is below the resolution. With load (M4), the same measure shows the queue filling.
 
-**3. Repetições** (`tools/m3-repeat.sh`; 5 sessões = `down --purge` + `up` + teste; mesmo boot `bb321115`, gravado em `session.txt`; boots diferentes ficam para você, porque não reinicio o host; na tomada; 0 perdas e nenhuma falha de enlace de rádio nas 5). Agregação por `tools/m3-aggregate.py` (`data/manifests/m3_rep_2026-12-04_aggregate.md`):
+**3. Repetitions** (`tools/m3-repeat.sh`; 5 sessions = `down --purge` + `up` + test; same boot `bb321115`, recorded in `session.txt`; different boots are left to you, because I do not reboot the host; plugged in; 0 losses and no radio link failure in the 5). Aggregation by `tools/m3-aggregate.py` (`data/manifests/m3_rep_2026-12-04_aggregate.md`):
 
-| Degrau | previsto | adicionado: média ± dp (n = 5) | erro: média ± dp | mín. / máx. |
+| Step | predicted | added: mean ± sd (n = 5) | error: mean ± sd | min / max |
 |---|---|---|---|---|
-| 1 Mb/s (0–30 s) | 3,136 ms | 3,122 ± 0,019 ms | −0,43% ± 0,60 | −1,4% / +0,1% |
-| 100 kb/s (30–60 s) | 31,360 ms | 31,438 ± 0,048 ms | +0,25% ± 0,15 | +0,1% / +0,5% |
-| 1 Mb/s (60–90 s) | 3,136 ms | 3,124 ± 0,018 ms | −0,39% ± 0,58 | −1,3% / +0,3% |
+| 1 Mb/s (0–30 s) | 3.136 ms | 3.122 ± 0.019 ms | −0.43% ± 0.60 | −1.4% / +0.1% |
+| 100 kb/s (30–60 s) | 31.360 ms | 31.438 ± 0.048 ms | +0.25% ± 0.15 | +0.1% / +0.5% |
+| 1 Mb/s (60–90 s) | 3.136 ms | 3.124 ± 0.018 ms | −0.39% ± 0.58 | −1.3% / +0.3% |
 
-Por execução (erro dos 3 degraus): rep 1 +0,1 / +0,3 / +0,3%; rep 2 −1,4 / +0,1 / −1,3%; rep 3 −0,2 / +0,2 / −0,3%; rep 4 −0,5 / +0,2 / −0,3%; rep 5 −0,1 / +0,5 / −0,4%. Referência a 100 Mb/s: 0,436 a 0,480 ms. T90: 19,0 ± 5,1 ms (14,2 a 27,7), sempre igual à primeira amostra. Aplicação do tc: média 2,67 / 2,80 ms, máx. 3,45 ms. O erro de −0,4% no degrau de 1 Mb/s vale ~13 µs, abaixo do ruído da sonda.
+Per run (error of the 3 steps): rep 1 +0.1 / +0.3 / +0.3%; rep 2 −1.4 / +0.1 / −1.3%; rep 3 −0.2 / +0.2 / −0.3%; rep 4 −0.5 / +0.2 / −0.3%; rep 5 −0.1 / +0.5 / −0.4%. Reference at 100 Mb/s: 0.436 to 0.480 ms. T90: 19.0 ± 5.1 ms (14.2 to 27.7), always equal to the first sample. tc application: mean 2.67 / 2.80 ms, max 3.45 ms. The error of −0.4% on the 1 Mb/s step is worth ~13 µs, below the probe noise.
 
-**Pontos fora do padrão nas 5 execuções: 157.** 135 heartbeat do UE; 3 RRC (SIB1, rep 5); 1 heartbeat ack (rep 1); 3 lado do UE/drone (resposta chegou ao gNB 0,6 a 3,3 ms atrasada); **15 não explicados** (12 na ida, 3 na volta; excesso de 0,9 a 4,1 ms; nenhum quadro RLS à frente na ran). Nos não explicados da ida, o atraso acontece antes de o quadro sair do gNB (GCS, UPF ou processo do gNB). **Pista:** 5 dos 15 não explicados, mais 2 "lado do UE/drone", caem entre 24,4 e 26,5 s do trace nas reps 2, 3 e 4. Isso dá ~60 s após o boot do PX4, porque o `m3-repeat.sh` usa tempos fixos. Candidato: evento periódico do host ou do PX4/Gazebo. Próxima rodada: `pidstat` durante o trace e o log do PX4 nessa janela.
+**Outliers in the 5 runs: 157.** 135 UE heartbeat; 3 RRC (SIB1, rep 5); 1 heartbeat ack (rep 1); 3 UE/drone side (reply reached the gNB 0.6 to 3.3 ms late); **15 not explained** (12 GCS->drone, 3 drone->GCS; excess of 0.9 to 4.1 ms; no RLS frame ahead on the ran). In the GCS->drone not-explained ones, the delay happens before the frame leaves the gNB (GCS, UPF or gNB process). **Lead:** 5 of the 15 not explained, plus 2 "UE/drone side", fall between 24.4 and 26.5 s of the trace in reps 2, 3 and 4. That is ~60 s after the PX4 boot, because `m3-repeat.sh` uses fixed times. Candidate: periodic event of the host or of PX4/Gazebo. Next round: `pidstat` during the trace and the PX4 log in that window.
 
-**Comparação agregador × tabela feita à mão (antes do commit, como pedido):** médias e desvios iguais a menos de 0,01 ponto percentual (eu tinha usado os erros por execução já arredondados a 0,1%). **Duas diferenças, ambas erros meus na contagem à mão:** (1) não explicados por direção: escrevi 11 ida / 4 volta; o correto é **12 ida / 3 volta** (ida 2+3+3+3+1, volta 1+0+2+0+0); (2) o grupo de 24–26 s: escrevi "6 dos 15 não explicados"; o correto é **5 não explicados + 2 "lado do UE/drone"**. Os valores corretos estão acima. Os valores errados só apareceram numa mensagem do chat, nunca neste logbook.
+**Comparison aggregator × hand-made table (before the commit, as requested):** means and deviations equal to within 0.01 percentage point (I had used the per-run errors already rounded to 0.1%). **Two differences, both errors of mine in the hand count:** (1) not explained by direction: I wrote 11 GCS->drone / 4 drone->GCS; the correct is **12 GCS->drone / 3 drone->GCS** (GCS->drone 2+3+3+3+1, drone->GCS 1+0+2+0+0); (2) the 24–26 s group: I wrote "6 of the 15 not explained"; the correct is **5 not explained + 2 "UE/drone side"**. The correct values are above. The wrong values only appeared in a chat message, never in this logbook.
 
-**Defeito de ferramenta corrigido:** na primeira tentativa da rep 1, a captura saiu vazia (24 B), porque o `m3-step.sh` usava `-i eth0` fixo. Numa sessão nova do compose, a `eth0` do gNB pode ser a privnet. Agora a interface é detectada pelo IP da ran (`gnb_ran_if` nos metadados), e uma captura vazia invalida a execução. Os degraus dessa tentativa (−0,2 / +0,0 / −0,3%) ficam em `results/DESCARTADA_m3_rep_2026-12-04_1_pcap_interface_errada/` e não entram na tabela.
+**Tool defect fixed:** on the first attempt of rep 1, the capture came out empty (24 B), because `m3-step.sh` used a fixed `-i eth0`. In a new compose session, the gNB's `eth0` may be the privnet. Now the interface is detected by the ran IP (`gnb_ran_if` in the metadata), and an empty capture invalidates the run. The steps of that attempt (−0.2 / +0.0 / −0.3%) stay in `results/DESCARTADA_m3_rep_2026-12-04_1_pcap_interface_errada/` and do not enter the table.
 
-**Primeira execução (`m3_step_2026-12-04`) reanalisada** com as ferramentas novas: 31 pontos fora do padrão (26 heartbeat do UE, 3 SI broadcast, 1 lado do UE/drone, 1 não explicado). Os arquivos novos dessa execução (`ran_frames.tsv`, `analysis.json`, `outliers.*`) não estão no pacote `data-m3-step.tar.gz`, que fica como foi publicado, com o hash registrado acima.
+**First run (`m3_step_2026-12-04`) reanalyzed** with the new tools: 31 outliers (26 UE heartbeat, 3 SI broadcast, 1 UE/drone side, 1 not explained). The new files of that run (`ran_frames.tsv`, `analysis.json`, `outliers.*`) are not in the package `data-m3-step.tar.gz`, which stays as it was published, with the hash recorded above.
 
-**Planejamento experimental (lição desta rodada e da medida de energia):** a variação entre execuções (~0,1 ms no p50) é maior que vários efeitos a medir. Toda comparação entre condições usa repetições (3 a 5 por condição) intercaladas no mesmo boot (A, B, A, B, …), não todas as de A seguidas de todas as de B. O `perf-ab.sh` e o futuro orquestrador seguem essa regra.
+**Experimental planning (lesson from this round and from the power measurement):** the variation between runs (~0.1 ms in the p50) is larger than several effects to be measured. Every comparison between conditions uses repetitions (3 to 5 per condition) interleaved on the same boot (A, B, A, B, …), not all of A followed by all of B. `perf-ab.sh` and the future orchestrator follow this rule.
 
-Pacotes das repetições para a release:
+Packages of the repetitions for the release:
 ```
 c807548054cc53334b21f070a0fcf83a7e015003e0a73ea5879e8a37b0cfd712  data-m3-rep-1.tar.gz
 63a531b701b19e4a8bfd1722232803fb2e29f55f4423a9de9041d225759a004d  data-m3-rep-2.tar.gz
@@ -409,59 +411,59 @@ ba1907e88f7fd4f9433cea910e9f987f89ddd2e434cf084ac9721dbb838e6758  data-m3-rep-4.
 d2d9fe81a551f4936da8981671b0ab06b0844a1738653cc81e5d5ff161a308ee  data-m3-rep-5.tar.gz
 ```
 
-## 2026-12-04 — Controle do RLS fora da fila de dados (validado), carga do host, perfil de telemetria do C2
-**Por que não prioridade estrita.** Proposta: classe de prioridade estrita para o controle do RLS. Nas capturas, em todo ponto "atrás do heartbeat do UE", o heartbeat chega ao gNB **0,11 a 0,31 ms antes** da resposta (mediana 0,12 ms; reps 1 e 3), com a fila vazia, e já está sendo transmitido. Um escalonador de prioridade não preemptivo não o tira da linha, e a resposta esperaria os mesmos 5,36 ms. Com o MIB+SIB1 ocorre o mesmo, porque o MIB entra primeiro. O `netem rate` também não reordena (calcula a saída de cada pacote no momento em que entra). Por isso a prioridade estrita não cumpriria o critério combinado ("atrás do heartbeat → ~0").
+## 2026-12-04 — RLS control outside the data queue (validated), host load, C2 telemetry profile
+**Why not strict priority.** Proposal: a strict-priority class for the RLS control. In the captures, at every point "behind the UE heartbeat", the heartbeat reaches the gNB **0.11 to 0.31 ms before** the reply (median 0.12 ms; reps 1 and 3), with the queue empty, and is already being transmitted. A non-preemptive priority scheduler does not take it off the line, and the reply would wait the same 5.36 ms. The same happens with MIB+SIB1, because the MIB goes in first. `netem rate` does not reorder either (it computes each packet's departure at the moment it enters). So strict priority would not meet the agreed criterion ("behind the heartbeat → ~0").
 
-**Modelo adotado ("bypass", padrão a partir de agora):** controle do RLS (tipos 4, 5, 7 e PDU com `pduType` RRC) numa classe HTB própria (`root:20`), **fora** do serializador dos dados; a taxa média dele é **descontada** da capacidade dos dados: 645 b/s no downlink e 525 b/s no uplink, medidos nas 5 capturas anteriores (dispersão < 2%). Classificação por u32 no cabeçalho RLS. O modelo antigo continua disponível como `--control shared` (`C2_CONTROL=shared`). Previsão escrita antes da validação: `tools/overhead.md`, Revision 2. Desvio a citar na tese: *o tráfego de controle do emulador (RLS) fica fora da fila de dados do usuário, como a sinalização numa célula real; sua capacidade média é descontada da célula.*
+**Model adopted ("bypass", the default from now on):** RLS control (types 4, 5, 7 and PDU with `pduType` RRC) in its own HTB class (`root:20`), **outside** the data serializer; its mean rate is **deducted** from the data capacity: 645 b/s on the downlink and 525 b/s on the uplink, measured in the 5 previous captures (spread < 2%). Classification by u32 on the RLS header. The old model remains available as `--control shared` (`C2_CONTROL=shared`). Prediction written before the validation: `tools/overhead.md`, Revision 2. Deviation to cite in the thesis: *the emulator's control traffic (RLS) stays outside the user's data queue, like signalling in a real cell; its mean capacity is deducted from the cell.*
 
-**Validação intercalada no mesmo boot** (bypass, shared, bypass, shared, bypass; `m3_ctl_2026-12-04_{1..5}`; 0 perdas, nenhuma falha de enlace):
+**Interleaved validation on the same boot** (bypass, shared, bypass, shared, bypass; `m3_ctl_2026-12-04_{1..5}`; 0 losses, no link failure):
 
 | | bypass (n = 3) | shared (n = 2) |
 |---|---|---|
-| erro 1 Mb/s (0–30 s) | +0,46% ± 0,94 | +0,41% ± 0,16 |
-| erro 100 kb/s | **+0,10% ± 0,07** (previsto 31,545 ms) | +0,28% ± 0,11 (previsto 31,360 ms) |
-| erro 1 Mb/s (60–90 s) | +0,25% ± 0,58 | +0,20% ± 0,28 |
-| **p99 do degrau de 100 kb/s** | **32,24 / 32,43 / 32,76 ms** | 37,14 / 37,17 ms |
-| pontos atrás do heartbeat do UE | **0** | 27 e 28 |
+| error 1 Mb/s (0–30 s) | +0.46% ± 0.94 | +0.41% ± 0.16 |
+| error 100 kb/s | **+0.10% ± 0.07** (predicted 31.545 ms) | +0.28% ± 0.11 (predicted 31.360 ms) |
+| error 1 Mb/s (60–90 s) | +0.25% ± 0.58 | +0.20% ± 0.28 |
+| **p99 of the 100 kb/s step** | **32.24 / 32.43 / 32.76 ms** | 37.14 / 37.17 ms |
+| points behind the UE heartbeat | **0** | 27 and 28 |
 | SI broadcast / RRC | **0** | 3 |
 
-Os dois critérios combinados foram cumpridos: o p99 a 100 kb/s caiu para ~0,3-0,7 ms acima da mediana, e a contagem "atrás do heartbeat" foi a zero. O desconto também foi medido. O "adicionado" no degrau de 100 kb/s subiu de 31,449 (shared) para 31,576 ms (bypass), +0,127 ms, contra +0,185 ms previstos: mesmo sinal, 69% do tamanho previsto. A diferença de 0,06 ms fica abaixo da variação entre sessões (~0,1 ms), então não a interpreto além disso.
+Both agreed criteria were met: the p99 at 100 kb/s dropped to ~0.3-0.7 ms above the median, and the "behind the heartbeat" count went to zero. The deduction was also measured. The "added" at the 100 kb/s step rose from 31.449 (shared) to 31.576 ms (bypass), +0.127 ms, against +0.185 ms predicted: same sign, 69% of the predicted size. The 0.06 ms difference is below the variation between sessions (~0.1 ms), so I do not interpret it any further.
 
-**Correção do classificador:** no modo bypass, o `m3-outliers.py` ignora quadros de controle ao procurar fila à frente, porque eles aparecem na captura (feita antes do ifb) mas não disputam a fila dos dados. Sem isso, a rep 3 (bypass) tinha 1 ponto atribuído por engano ao heartbeat.
+**Classifier correction:** in bypass mode, `m3-outliers.py` ignores control frames when looking for queue ahead, because they appear in the capture (taken before the ifb) but do not compete for the data queue. Without this, rep 3 (bypass) had 1 point wrongly attributed to the heartbeat.
 
-**Os não explicados e a carga do host.** Nesta rodada o `m3-step.sh` passou a gravar a carga por processo do host durante o trace (`tools/procload.py`, contêiner com `--pid host`, 1 s, relógio monotônico; o host não tem `pidstat` e o sandbox do agente não vê os processos dos contêineres) e o log do PX4 (`px4_log.txt`). Nas duas primeiras execuções os não explicados subiram para 18 e 24, nas duas condições. O amostrador não é a causa: as distâncias até a amostra mais próxima se espalham uniformemente em ±0,5 s. A causa provável é a carga do desktop. Nos segundos com ponto não explicado, o Chrome usava 177–284% de um núcleo (mediana da execução 43–73%) e a CPU do host estava em 32–40% (mediana 18–20%). Os outros processos grandes: o app desktop do Kiro Crew (66–74%), `ruby` (24%) e Xorg (13–16%). Nova classe no classificador: **"provável: carga do host"** (sem fila na ran e com CPU do host ≥ p75 da execução), com os 3 maiores processos no detalhe. É correlação, não prova. Com ela, os não explicados caem para 5, 8, 2, 1 e 2. A pista dos 24–26 s do trace **não se repetiu** nesta rodada: os não explicados restantes ficaram espalhados (rep 1: 20,5 / 54,7 / 59,9 / 70,5 / 84,1 s; rep 2: 24,5 / 28,3 / 29,2 / 38,0 / 67,5 / 71,8 / 77,2 / 82,1 s; rep 3: 38,4 / 46,3 s; rep 4: 87,9 s; rep 5: 23,5 / 86,9 s). **Correção:** os cinco `px4_log.txt` saíram **vazios** (0 linhas). Não sei se o PX4 ficou em silêncio no stdout durante o trace ou se a coleta (`docker logs -t --since`) falhou; até verificar, esses arquivos não servem de evidência. Uma versão anterior desta entrada afirmava que o log "não mostra nenhum evento"; foi escrita sem conferir e está corrigida aqui.
-**Nova regra de medição** (em `docs/DATA.md`): durante medições, fechar navegador e aplicativos pesados no host; o `procload.csv` é gravado sempre. As medições anteriores a esta rodada não tinham `procload`; os seus "não explicados" podem ter a mesma origem.
+**The not explained and the host load.** In this round `m3-step.sh` started recording the per-process host load during the trace (`tools/procload.py`, container with `--pid host`, 1 s, monotonic clock; the host has no `pidstat` and the agent's sandbox does not see the containers' processes) and the PX4 log (`px4_log.txt`). In the first two runs the not explained rose to 18 and 24, in both conditions. The sampler is not the cause: the distances to the nearest sample spread uniformly within ±0.5 s. The probable cause is the desktop load. In the seconds with a not-explained point, Chrome was using 177–284% of a core (run median 43–73%) and the host CPU was at 32–40% (median 18–20%). The other large processes: the Kiro Crew desktop app (66–74%), `ruby` (24%) and Xorg (13–16%). New class in the classifier: **"probable: host load"** (no queue on the ran and with host CPU ≥ the run's p75), with the 3 largest processes in the detail. It is correlation, not proof. With it, the not explained drop to 5, 8, 2, 1 and 2. The lead at 24–26 s of the trace **did not repeat** in this round: the remaining not explained were scattered (rep 1: 20.5 / 54.7 / 59.9 / 70.5 / 84.1 s; rep 2: 24.5 / 28.3 / 29.2 / 38.0 / 67.5 / 71.8 / 77.2 / 82.1 s; rep 3: 38.4 / 46.3 s; rep 4: 87.9 s; rep 5: 23.5 / 86.9 s). **Correction:** the five `px4_log.txt` came out **empty** (0 lines). I do not know whether PX4 stayed silent on stdout during the trace or whether the collection (`docker logs -t --since`) failed; until this is checked, those files are not evidence. An earlier version of this entry stated that the log "shows no event"; it was written without checking and is corrected here.
+**New measurement rule** (in `docs/DATA.md`): during measurements, close the browser and heavy applications on the host; `procload.csv` is always recorded. Measurements before this round had no `procload`; their "not explained" may have the same origin.
 
-**Planejamento em blocos:** `tools/perf-ab.sh` agora roda A, B, A, B… (N pares, padrão 3) no mesmo boot. Ainda não foi executado assim.
+**Block planning:** `tools/perf-ab.sh` now runs A, B, A, B… (N pairs, default 3) on the same boot. It has not been run that way yet.
 
-**pyroute2:** erro reproduzido com um exemplo mínimo numa interface dummy: `tc("change"|"replace", "netem", rate=...)` → `NetlinkError (34, 'Numerical result out of range')` no **0.9.5 e no 0.9.7** (o mais recente); a CLI `tc` do iproute2 6.15.0 funciona; kernel 6.8.0-149. Script: `tools/pyroute2-netem-erange.py`. Rascunho da issue: `docs/upstream/pyroute2-netem-erange.md`. Não publicado: abrir a issue é com você.
+**pyroute2:** error reproduced with a minimal example on a dummy interface: `tc("change"|"replace", "netem", rate=...)` → `NetlinkError (34, 'Numerical result out of range')` on **0.9.5 and 0.9.7** (the latest); the iproute2 6.15.0 `tc` CLI works; kernel 6.8.0-149. Script: `tools/pyroute2-netem-erange.py`. Draft of the issue: `docs/upstream/pyroute2-netem-erange.md`. Not published: opening the issue is up to you.
 
-**Perfil de telemetria do C2.** Fonte lida no original: 3GPP TS 22.125 v19.2.0 (`22125-j20.zip`, SHA-256 `8b6dcea53624bdbac62971fc28480fa24df2f9c6fae02fb72b912eccc000d602`), Tabela 7.2-1. A tabela não traz taxa de dados: traz intervalo e tamanho de mensagem (camada de aplicação, sem cabeçalhos; nota 1). As taxas abaixo são derivadas (tamanho × 8 / intervalo):
+**C2 telemetry profile.** Source read in the original: 3GPP TS 22.125 v19.2.0 (`22125-j20.zip`, SHA-256 `8b6dcea53624bdbac62971fc28480fa24df2f9c6fae02fb72b912eccc000d602`), Table 7.2-1. The table gives no data rate: it gives interval and message size (application layer, without headers; note 1). The rates below are derived (size × 8 / interval):
 
-| Modo de controle | Sentido | Intervalo | Tamanho | Taxa derivada | Latência | Confiab. |
+| Control mode | Direction | Interval | Size | Derived rate | Latency | Reliab. |
 |---|---|---|---|---|---|---|
-| Steer to waypoints | para o UAV | ≥ 1 s | 100 B | ≤ 0,8 kb/s | 1 s | 99,9% |
-| | do UAV | 1 s | 84–140 B | 0,67–1,12 kb/s | 1 s | 99,9% |
-| Direct stick steering | para o UAV | 40 ms | 24 B | 4,8 kb/s | 40 ms | 99,9% |
-| | do UAV | 40 ms | 84–140 B | 16,8–28 kb/s | 40 ms | 99,9% |
-| Automatic flight on UTM | para o UAV | 1 s | < 10 kB | < 80 kb/s | 5 s | 99,9% |
-| | do UAV | 1 s | 1500 B | 12 kb/s | 5 s | 99,9% |
-| Approaching auton. nav. infra. | para o UAV | 500 ms | 4 kB | 64 kb/s | 10 ms | 99% |
-| | do UAV | 500 ms | 4 kB | 64 kb/s | 140 ms | 99,99% |
+| Steer to waypoints | to the UAV | ≥ 1 s | 100 B | ≤ 0.8 kb/s | 1 s | 99.9% |
+| | from the UAV | 1 s | 84–140 B | 0.67–1.12 kb/s | 1 s | 99.9% |
+| Direct stick steering | to the UAV | 40 ms | 24 B | 4.8 kb/s | 40 ms | 99.9% |
+| | from the UAV | 40 ms | 84–140 B | 16.8–28 kb/s | 40 ms | 99.9% |
+| Automatic flight on UTM | to the UAV | 1 s | < 10 kB | < 80 kb/s | 5 s | 99.9% |
+| | from the UAV | 1 s | 1500 B | 12 kb/s | 5 s | 99.9% |
+| Approaching auton. nav. infra. | to the UAV | 500 ms | 4 kB | 64 kb/s | 10 ms | 99% |
+| | from the UAV | 500 ms | 4 kB | 64 kb/s | 140 ms | 99.99% |
 
-Nota 5: o modo stick **exige** vídeo de retorno (Tabela 7.2-2: 2 Mb/s a 480p VLOS, 4 Mb/s a 720p não-VLOS, 140 ms, 99,99%). Os tamanhos de 100 B e 24 B da sonda são as mensagens "para o UAV" dos dois primeiros modos.
+Note 5: the stick mode **requires** return video (Table 7.2-2: 2 Mb/s at 480p VLOS, 4 Mb/s at 720p non-VLOS, 140 ms, 99.99%). The probe's 100 B and 24 B sizes are the "to the UAV" messages of the first two modes.
 
-Implementado: `C2_TELEMETRY_PROFILE` (variável do drone) escolhe `tools/telemetry/<perfil>.txt`. O entrypoint reinicia o link GCS do PX4 em modo `custom` só com esses fluxos e grava o perfil, com o SHA-256 do arquivo, em `/tmp/telemetry_profile.txt`; o `run-meta.sh` o copia para os metadados. Medido na uesimtun do C2 (`tools/telemetry-rate.sh`, 20 s; smoke test com heartbeat, posição e arm aceito nos três):
+Implemented: `C2_TELEMETRY_PROFILE` (drone variable) selects `tools/telemetry/<profile>.txt`. The entrypoint restarts PX4's GCS link in `custom` mode with only those streams and records the profile, with the file's SHA-256, in `/tmp/telemetry_profile.txt`; `run-meta.sh` copies it to the metadata. Measured on the C2 uesimtun (`tools/telemetry-rate.sh`, 20 s; smoke test with heartbeat, position and arm accepted on all three):
 
-| Perfil | Fluxos | Payload MAVLink medido | Datagramas/s | Alvo da TS 22.125 |
+| Profile | Streams | Measured MAVLink payload | Datagrams/s | TS 22.125 target |
 |---|---|---|---|---|
-| `px4-default` | padrão do SITL | 123,8 kb/s | 373,8 | nenhum |
-| `waypoints` | HEARTBEAT, GLOBAL_POSITION_INT, SYS_STATUS a 1 Hz | 1,08 kb/s (135 B/s) | 4,3 | 84–140 B a cada 1 s |
-| `stick` | GLOBAL_POSITION_INT, ATTITUDE, VFR_HUD a 25 Hz + HEARTBEAT 1 Hz | 22,10 kb/s | 77,2 | 84–140 B a cada 40 ms |
+| `px4-default` | SITL default | 123.8 kb/s | 373.8 | none |
+| `waypoints` | HEARTBEAT, GLOBAL_POSITION_INT, SYS_STATUS at 1 Hz | 1.08 kb/s (135 B/s) | 4.3 | 84–140 B every 1 s |
+| `stick` | GLOBAL_POSITION_INT, ATTITUDE, VFR_HUD at 25 Hz + HEARTBEAT 1 Hz | 22.10 kb/s | 77.2 | 84–140 B every 40 ms |
 
-Os ~593 kb/s anotados antes eram o custo no enlace ran (com RLS e IP/UDP externo e interno), não o payload. O padrão continua `px4-default` até você decidir qual modo de controle a tese usa como referência. Para o modo stick, também falta decidir o fluxo de vídeo.
+The ~593 kb/s noted earlier was the cost on the ran link (with RLS and outer and inner IP/UDP), not the payload. The default stays `px4-default` until you decide which control mode the thesis uses as reference. For the stick mode, the video stream also remains to be decided.
 
-Pacotes da validação para a release:
+Packages of the validation for the release:
 ```
 34260c87bf7f27074c72473aaca6c336b6c288b73e43d333f993da3d1b801cbc  data-m3-ctl-1.tar.gz
 12d682db99b670b4db31c51e6510000d87d914f2b426415583be13e892316b47  data-m3-ctl-2.tar.gz
@@ -488,3 +490,31 @@ Pacotes da validação para a release:
 **PX4 log.** The five `px4_log.txt` files were empty because `px4 -d` does not write the console to stdout. `m3-step.sh` now copies the SITL ULog (`log/<date>/*.ulg` under the px4 working directory) to `px4.ulg` and extracts its logged messages to `px4_messages.txt` with `pyulog` 1.4.0 (added to the GCS image). Not yet exercised in a run.
 
 **README** rewritten for v1, with the architecture figure provided by Flavio (`docs/img/architecture.svg`: planned components dashed and marked "(planned)", title "Drone C2 crosses a real 5G core; the radio is one queue per cell", the three networks in the footer). **Roadmap** of 2026-12-03 received in Portuguese and translated to `docs/roadmap.md`; original kept in `docs/pt-BR/`. Parts of it are already out of date: M3.1 is done with "bypass", not with a priority class; the cell controller uses the `tc` CLI, not pyroute2; the "~593 kb/s" telemetry is reconciled above and the default profile is now `waypoints`; `overhead.md` lives in `tools/`. Those notes are added at the top of the English roadmap, and the body is left as written.
+
+## 2026-12-04 — Repository translated to English; end-to-end check
+**Translation.** README (rewritten), logbook (Portuguese entries translated; originals in git history at commit 27081a0), VERSIONS.md, `docs/roadmap.md` (translation of the 2026-12-03 roadmap, with editor's notes on what changed since; original in `docs/pt-BR/roadmap.md`), `docs/execution-plan.md` (original in `docs/pt-BR/plano-execucao.md`), and all code comments, help texts and printed messages. Checks: numeric tokens, hashes and table rows of every translated document match the Portuguese source (differences only in the added notes); the last logbook entry before the translation is byte-identical. For the code, the outputs of `m3-analyze.py`, `m3-outliers.py` and `m3-aggregate.py` on the 10 runs `m3_rep_*` and `m3_ctl_*` were saved before and after: every number is identical, only label words changed. The tools still read results written with the Portuguese labels (`is_unexplained()` and a label map in `m3-aggregate.py`; tested by rewriting three `outliers.json` files back to Portuguese). c2probe (rc 0, and rc 3 on an impossible tolerance) and cellctl (`setup` both control modes, `show`, `teardown`) pass in throwaway containers. Renamed outputs, producers and consumers together: c2probe/cellctl/timesync lines now start with `SEND:`, `sent=`, `CONTROLLER:`, `TIMESYNC sent=`; `check.sh` prints `ALL OK` / `FAILED`; meta keys `real_time_factor=`, `rlf_lines_before=`, `rlf_lines_after=`; outlier classes `UE heartbeat`, `UE/drone side`, `tc update`, `probable: host load`, `not explained (...)`. Note: translating the comments of `tools/telemetry/*.txt` changed their SHA-256, which every run records; runs before and after this change show different profile hashes for the same streams.
+
+**End-to-end check** (fresh session, `tools/m3-repeat.sh 1 1 e2e_2026-12-04`, bypass, `waypoints` profile): `check.sh` ALL OK, smoke test (heartbeat, arm accepted), 0 losses, no radio link failure, probe 25.000 Hz, controller 10.000 Hz. The SITL ULog is collected (`px4.ulg`, 34 MB, so release only) and its messages extracted (`px4_messages.txt`); `procload.csv` tags processes by container (17 testbed containers listed in `meta.txt`). From the tools:
+```
+step   0.0- 30.0s R=   1000 kb/s  n= 700  RTT median=  3.571 p99=  3.871 ms | added=  3.095 ms predicted=  3.138 ms error= -1.4% OK
+step  30.0- 60.0s R=    100 kb/s  n= 700  RTT median= 32.005 p99= 32.270 ms | added= 31.529 ms predicted= 31.545 ms error= -0.1% OK
+step  60.0- 90.0s R=   1000 kb/s  n= 700  RTT median=  3.582 p99=  3.947 ms | added=  3.106 ms predicted=  3.138 ms error= -1.0% OK
+outliers (RTT > step median + 1.0 ms): 3; not explained: 1
+host-load criterion base rate (all samples): 35%  <- above 10%: the host-load class does not discriminate in this run
+```
+This is one run on a desktop in use; it does not count toward the v1 validation (5 runs in 2 boots).
+
+**Derived files regenerated.** Re-running the tools rewrote `analysis.*`, `outliers.*` and `rtt_vs_trace.png` in `m3_rep_*` and `m3_ctl_*`. A manifest comparison shows that only those derived files changed; no raw file (probe CSV, controller CSV, pcap, procload) changed. Manifests and packages were regenerated. **The package hashes listed earlier for `data-m3-rep-*` and `data-m3-ctl-*` are superseded** (not yet published); `data-m3-step.tar.gz` is unchanged. Current packages:
+```
+993c28290f1d16f911e1341e37dee183fe845ae173ac88ed4effd7d345164f3d  data-m3-rep-1.tar.gz
+e8586e936781909c20d40b1eafec97185b75aafbe203bce6b1e43c70c9c53092  data-m3-rep-2.tar.gz
+16d36f9fe7aa058aedd21df467a5b523f474a5517d9fb1a6c41f166c8ecbce2b  data-m3-rep-3.tar.gz
+77680c0d2d5e658625001ff3dcc8285b6523ac9ea7e419a20d05f4c9e4b60d77  data-m3-rep-4.tar.gz
+1723e34c67601a52dd9955b8375e0c76ad40df3d32d41a66fa2f06578d46c541  data-m3-rep-5.tar.gz
+3a64840cc2367d28fbb6f894b0a3ac9f526ac2b4ed04896f26d9b25e39320078  data-m3-ctl-1.tar.gz
+0218d2bcb59d8f166f8bd5683355e557aa125cfd577b9f39e34bec3490a7e3e4  data-m3-ctl-2.tar.gz
+df4f057d544c90377dc7704431443fc57acaf50cb11d5adf92143a22fd179f2e  data-m3-ctl-3.tar.gz
+9baf2849b850d475d2f482a9784d30ce6339996e1d51e88e32a6cb727eacc96c  data-m3-ctl-4.tar.gz
+ce63f78b5895b67ace8eb98626605ada4e5a0ef8b5c259084c5b350714ff5ac4  data-m3-ctl-5.tar.gz
+592cc6cb6f81893a4a37a23542739b864c438d2b9bc77d0c43658664036ad467  data-m3-e2e.tar.gz
+```

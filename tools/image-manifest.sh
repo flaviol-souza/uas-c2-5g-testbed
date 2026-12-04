@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# image-manifest.sh — registra o que cada imagem construída localmente contém.
+# image-manifest.sh — records what each locally built image contains.
 #
-# Os digests das imagens base estão fixados nos Dockerfiles; o que pode variar entre
-# builds é o que o apt/pip instala. Este script grava, por imagem, o ID, o dpkg e o
-# pip freeze, para comparar se um dia algo mudar. Rode depois de (re)construir as imagens.
-# Saída: data/manifests/images/<imagem>.txt
+# The base image digests are pinned in the Dockerfiles; what can vary between
+# builds is what apt/pip installs. This script records, per image, the ID, dpkg and
+# pip freeze, to compare if anything ever changes. Run it after (re)building the images.
+# Output: data/manifests/images/<image>.txt
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,7 +12,7 @@ OUT="$ROOT/data/manifests/images"
 mkdir -p "$OUT"
 
 for img in free5gc-compose-drone free5gc-compose-gcs c2-host-tools:1; do
-  docker image inspect "$img" >/dev/null 2>&1 || { echo "pulando $img (não construída)"; continue; }
+  docker image inspect "$img" >/dev/null 2>&1 || { echo "skipping $img (not built)"; continue; }
   f="$OUT/${img//[:\/]/_}.txt"
   {
     echo "# $img"
@@ -23,5 +23,5 @@ for img in free5gc-compose-drone free5gc-compose-gcs c2-host-tools:1; do
     echo "## pip freeze"
     docker run --rm --entrypoint sh "$img" -c 'python3 -m pip freeze 2>/dev/null || true'
   } > "$f"
-  echo "$f: $(grep -c . "$f") linhas"
+  echo "$f: $(grep -c . "$f") lines"
 done

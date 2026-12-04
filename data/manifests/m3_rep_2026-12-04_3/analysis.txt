@@ -1,7 +1,7 @@
-referência (100 Mb/s): n=500 mediana=0.447 ms p99=0.740 ms
-degrau   0.0- 30.0s R=   1000 kb/s  n= 700  RTT mediana=  3.576 p99=  4.087 ms | adicionado=  3.128 ms previsto=  3.136 ms erro= -0.2% OK
-degrau  30.0- 60.0s R=    100 kb/s  n= 700  RTT mediana= 31.863 p99= 37.168 ms | adicionado= 31.416 ms previsto= 31.360 ms erro= +0.2% OK
-degrau  60.0- 90.0s R=   1000 kb/s  n= 700  RTT mediana=  3.575 p99=  4.013 ms | adicionado=  3.128 ms previsto=  3.136 ms erro= -0.3% OK
-transição  30.0s 1000->100 kb/s: T90=17.8 ms (1ª amostra após a mudança em +17.8 ms; resolução 40 ms; aplicação do tc 2.64 ms)
-transição  60.0s 100->1000 kb/s: T90=17.8 ms (1ª amostra após a mudança em +17.8 ms; resolução 40 ms; aplicação do tc 3.45 ms)
-perdas da sonda no trace: 0
+reference (100 Mb/s): n=500 median=0.447 ms p99=0.740 ms
+step   0.0- 30.0s R=   1000 kb/s  n= 700  RTT median=  3.576 p99=  4.087 ms | added=  3.128 ms predicted=  3.136 ms error= -0.2% OK
+step  30.0- 60.0s R=    100 kb/s  n= 700  RTT median= 31.863 p99= 37.168 ms | added= 31.416 ms predicted= 31.360 ms error= +0.2% OK
+step  60.0- 90.0s R=   1000 kb/s  n= 700  RTT median=  3.575 p99=  4.013 ms | added=  3.128 ms predicted=  3.136 ms error= -0.3% OK
+transition  30.0s 1000->100 kb/s: T90=17.8 ms (1st sample after the change at +17.8 ms; resolution 40 ms; tc apply 2.64 ms)
+transition  60.0s 100->1000 kb/s: T90=17.8 ms (1st sample after the change at +17.8 ms; resolution 40 ms; tc apply 3.45 ms)
+probe losses in the trace: 0

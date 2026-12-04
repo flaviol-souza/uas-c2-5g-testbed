@@ -1,21 +1,20 @@
-modo do controle do RLS: shared
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 44; não explicados: 1
-    28  heartbeat do UE
-     8  provável: carga do host
-     4  lado do UE/drone
+RLS control mode: shared
+outliers (RTT > step median + 1.0 ms): 44; not explained: 0
+    28  UE heartbeat
+     9  probable: host load
+     4  UE/drone side
      3  SI broadcast (MIB+SIB1)
-     1  não explicado (volta, sem fila na ran; candidato: evento do host)
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=  314 t= 12.456s R=1000k RTT=6.81 (mediana 3.61) ida+0.12 volta+3.09 -> lado do UE/drone  volta: resposta chegou ao gNB +3.13 ms atrasada
-  seq=  350 t= 13.896s R=1000k RTT=5.20 (mediana 3.61) ida+1.43 volta+0.16 -> provável: carga do host  intervalo de 1 s com CPU do host 43% (p75 da execução 18%); maiores: chrome 80%, chrome 69%, chrome 46%
-  seq=  351 t= 13.936s R=1000k RTT=5.32 (mediana 3.61) ida+1.58 volta+0.14 -> provável: carga do host  intervalo de 1 s com CPU do host 43% (p75 da execução 18%); maiores: chrome 80%, chrome 69%, chrome 46%
-  seq=  352 t= 13.976s R=1000k RTT=4.90 (mediana 3.61) ida+0.32 volta+0.98 -> provável: carga do host  intervalo de 1 s com CPU do host 43% (p75 da execução 18%); maiores: chrome 80%, chrome 69%, chrome 46%
-  seq=  376 t= 14.936s R=1000k RTT=5.47 (mediana 3.61) ida+-0.00 volta+1.87 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  814 t= 32.456s R=100k RTT=37.17 (mediana 31.89) ida+0.05 volta+5.25 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  840 t= 33.496s R=100k RTT=37.19 (mediana 31.89) ida+0.05 volta+5.27 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  930 t= 37.096s R=100k RTT=47.78 (mediana 31.89) ida+15.93 volta+-0.02 -> SI broadcast (MIB+SIB1)  ida: à frente ['rrc', 'rrc'] (227 B = até 18.16 ms)
-  seq= 1105 t= 44.096s R=100k RTT=35.40 (mediana 31.89) ida+2.13 volta+1.39 -> lado do UE/drone  volta: resposta chegou ao gNB +1.87 ms atrasada
-  seq= 1180 t= 47.096s R=100k RTT=48.76 (mediana 31.89) ida+16.93 volta+-0.05 -> SI broadcast (MIB+SIB1)  ida: à frente ['rrc', 'rrc'] (227 B = até 18.16 ms)
-  seq= 1430 t= 57.096s R=100k RTT=49.77 (mediana 31.89) ida+17.94 volta+-0.04 -> SI broadcast (MIB+SIB1)  ida: à frente ['rrc', 'rrc'] (227 B = até 18.16 ms)
-  seq= 1795 t= 71.696s R=1000k RTT=4.70 (mediana 3.60) ida+0.03 volta+1.07 -> lado do UE/drone  volta: resposta chegou ao gNB +0.97 ms atrasada
-  seq= 2200 t= 87.896s R=1000k RTT=5.35 (mediana 3.60) ida+0.04 volta+1.72 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
+host-load criterion base rate (all samples): 50%  <- above 10%: the host-load class does not discriminate in this run
+detail (all not explained and up to 3 of each other class):
+  seq=  314 t= 12.456s R=1000k RTT=6.81 (median 3.61) up+0.12 down+3.09 -> UE/drone side  drone->GCS: reply reached the gNB +3.13 ms late
+  seq=  350 t= 13.896s R=1000k RTT=5.20 (median 3.61) up+1.43 down+0.16 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 217%, chrome 80%, kirocrew-deskto 71%
+  seq=  351 t= 13.936s R=1000k RTT=5.32 (median 3.61) up+1.58 down+0.14 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 217%, chrome 80%, kirocrew-deskto 71%
+  seq=  352 t= 13.976s R=1000k RTT=4.90 (median 3.61) up+0.32 down+0.98 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 217%, chrome 80%, kirocrew-deskto 71%
+  seq=  376 t= 14.936s R=1000k RTT=5.47 (median 3.61) up+-0.00 down+1.87 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  814 t= 32.456s R=100k RTT=37.17 (median 31.89) up+0.05 down+5.25 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  840 t= 33.496s R=100k RTT=37.19 (median 31.89) up+0.05 down+5.27 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  930 t= 37.096s R=100k RTT=47.78 (median 31.89) up+15.93 down+-0.02 -> SI broadcast (MIB+SIB1)  GCS->drone: ahead ['rrc', 'rrc'] (227 B = up to 18.16 ms)
+  seq= 1105 t= 44.096s R=100k RTT=35.40 (median 31.89) up+2.13 down+1.39 -> UE/drone side  drone->GCS: reply reached the gNB +1.87 ms late
+  seq= 1180 t= 47.096s R=100k RTT=48.76 (median 31.89) up+16.93 down+-0.05 -> SI broadcast (MIB+SIB1)  GCS->drone: ahead ['rrc', 'rrc'] (227 B = up to 18.16 ms)
+  seq= 1430 t= 57.096s R=100k RTT=49.77 (median 31.89) up+17.94 down+-0.04 -> SI broadcast (MIB+SIB1)  GCS->drone: ahead ['rrc', 'rrc'] (227 B = up to 18.16 ms)
+  seq= 1795 t= 71.696s R=1000k RTT=4.70 (median 3.60) up+0.03 down+1.07 -> UE/drone side  drone->GCS: reply reached the gNB +0.97 ms late

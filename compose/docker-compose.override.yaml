@@ -1,14 +1,14 @@
-# docker-compose.override.yaml — M2/M3: topologia em três redes + drone sobre 5G.
-# Usado junto do compose base do submódulo third_party/free5gc-compose (ver compose/env.sh, função dc).
+# docker-compose.override.yaml — M2/M3: three-network topology + drone over 5G.
+# Used together with the base compose of the submodule third_party/free5gc-compose (see compose/env.sh, function dc).
 #
-# Redes (espelham a arquitetura real; o `ue` NÃO tem caminho até a GCS fora da 5G):
-#   ran     (10.100.202.0/24, interna): ue + gNB             — enlace de rádio (UDP/4997)
-#   privnet (10.100.200.0/24)         : núcleo + UPF + gNB   — N2/N3/SBI (definida no compose base)
-#   dn      (10.100.201.0/24, interna): UPF + gcs            — N6
-# Sessões PDU do UE (decisão deliberada, ver logbook):
-#   slice SST1/SD 112233 -> pool 10.61.0.0/16 : C2      (MAVLink e sonda)
-#   slice SST1/SD 010203 -> pool 10.60.0.0/16 : payload (livre por enquanto)
-# NAT: a UPF NÃO mascara pool-do-UE -> dn (regra aplicada pelo up.sh); a GCS vê o IP real do drone.
+# Networks (mirror the real architecture; the `ue` has NO path to the GCS outside the 5G):
+#   ran     (10.100.202.0/24, internal): ue + gNB             — radio link (UDP/4997)
+#   privnet (10.100.200.0/24)          : core + UPF + gNB     — N2/N3/SBI (defined in the base compose)
+#   dn      (10.100.201.0/24, internal): UPF + gcs            — N6
+# UE PDU sessions (deliberate decision, see logbook):
+#   slice SST1/SD 112233 -> pool 10.61.0.0/16 : C2      (MAVLink and probe)
+#   slice SST1/SD 010203 -> pool 10.60.0.0/16 : payload (unused for now)
+# NAT: the UPF does NOT masquerade UE-pool -> dn (rule applied by up.sh); the GCS sees the drone's real IP.
 
 x-log: &log
   driver: json-file
@@ -17,8 +17,8 @@ x-log: &log
 services:
   free5gc-upf:
     logging: *log
-    # Sem NAT pool-do-UE -> dn: a GCS vê o IP real do drone. A regra mora no comando da
-    # própria UPF (-I = antes do MASQUERADE), então sobrevive a um restart do contêiner.
+    # No NAT for UE-pool -> dn: the GCS sees the drone's real IP. The rule lives in the UPF's own
+    # command (-I = before MASQUERADE), so it survives a container restart.
     command: >
       bash -c "./upf-iptables.sh &&
       iptables -t nat -I POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT &&
@@ -54,7 +54,7 @@ services:
     logging: *log
   free5gc-webui:
     logging: *log
-    # O WebConsole (login padrão admin/free5gc) só escuta no localhost do host.
+    # The WebConsole (default login admin/free5gc) only listens on the host localhost.
     ports: !override
       - "127.0.0.1:5000:5000"
       - "127.0.0.1:2122:2122"
@@ -64,7 +64,7 @@ services:
 
   ueransim:
     command: ./nr-gnb -c ./config/gnbcfg.yaml
-    volumes:   # mesmo destino do compose base: estes arquivos substituem os do submódulo
+    volumes:   # same destination as the base compose: these files replace the submodule ones
       - ${C2_TESTBED_DIR}/compose/gnbcfg.yaml:/ueransim/config/gnbcfg.yaml
       - ${C2_TESTBED_DIR}/compose/uecfg.yaml:/ueransim/config/uecfg.yaml
     logging: *log
@@ -73,7 +73,7 @@ services:
         aliases:
           - gnb-ran.free5gc.org
 
-  # --- UE: o modem 5G do drone. Só na rede `ran`. ---
+  # --- UE: the drone 5G modem. Only on the `ran` network. ---
   ue:
     container_name: ue
     image: free5gc/ueransim:${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}
@@ -91,7 +91,7 @@ services:
       - ueransim
       - free5gc-amf
 
-  # --- Drone: PX4 SITL + Gazebo Harmonic, no namespace de rede do UE ---
+  # --- Drone: PX4 SITL + Gazebo Harmonic, in the UE network namespace ---
   drone:
     container_name: drone
     build:
@@ -99,12 +99,12 @@ services:
     network_mode: "service:ue"
     environment:
       - GCS_IP=${GCS_IP:-10.100.201.18}
-      - C2_POOL_PREFIX=10.61.        # sessão do C2 (slice 112233)
+      - C2_POOL_PREFIX=10.61.        # C2 session (slice 112233)
       - C2_TELEMETRY_PROFILE=${C2_TELEMETRY_PROFILE:-waypoints}   # tools/telemetry/<profile>.txt; v1 default (TS 22.125 steer to waypoints); px4-default only for debugging
       - PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
       - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
       - HEADLESS=1
-      - GZ_IP=127.0.0.1             # transporte do Gazebo só local: sem multicast pela rede `ran`
+      - GZ_IP=127.0.0.1             # Gazebo transport local only: no multicast over the `ran` network
     volumes:
       - ${C2_TESTBED_DIR:-..}/tools:/tools:ro
     cap_add:
@@ -113,7 +113,7 @@ services:
     depends_on:
       - ue
 
-  # --- Controlador de células (M3): aplica o tc no enlace `ran`, no netns do gNB ---
+  # --- Cell controller (M3): applies tc on the `ran` link, in the gNB netns ---
   cell:
     container_name: cell
     build:
@@ -128,7 +128,7 @@ services:
     depends_on:
       - ueransim
 
-  # --- GCS: Python + MAVSDK, só na rede de dados (N6) ---
+  # --- GCS: Python + MAVSDK, only on the data network (N6) ---
   gcs:
     container_name: gcs
     build:
@@ -146,7 +146,7 @@ services:
     logging: *log
     depends_on:
       - drone
-    # Rotas de volta aos pools dos UEs via UPF (N6); depois fica vivo.
+    # Return routes to the UE pools via the UPF (N6); then stays alive.
     command: sh -c "ip route replace 10.60.0.0/15 via 10.100.201.2 && exec sleep infinity"
 
 networks:

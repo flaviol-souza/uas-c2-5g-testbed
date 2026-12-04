@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# m3-repeat.sh <i_inicio> <i_fim> [prefixo] — repete o teste de degrau do M3, uma SESSÃO por execução.
+# m3-repeat.sh <i_start> <i_end> [prefix] — repeats the M3 step test, one SESSION per run.
 #
-# Sessão = stack derrubado com --purge e subido de novo (contêineres, redes, MongoDB, sessões PDU e
-# processo do PX4 novos). Um boot novo do host é outra coisa: este script não reinicia o host.
-# Para execuções em boots diferentes, rode-o uma vez por boot (o boot_id vai para os metadados).
+# Session = stack torn down with --purge and brought up again (new containers, networks, MongoDB, PDU sessions and
+# PX4 process). A fresh host boot is a different thing: this script does not reboot the host.
+# For runs in different boots, run it once per boot (the boot_id goes into the metadata).
 #
-# Uso: tools/m3-repeat.sh 1 5                 # cria results/m3_rep_<data>_1 .. _5
+# Usage: tools/m3-repeat.sh 1 5                 # creates results/m3_rep_<date>_1 .. _5
 #      tools/m3-aggregate.py results/m3_rep_<data>_*
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-I0="${1:?uso: m3-repeat.sh <i_inicio> <i_fim> [prefixo]}"
-I1="${2:?uso: m3-repeat.sh <i_inicio> <i_fim> [prefixo]}"
+I0="${1:?usage: m3-repeat.sh <i_start> <i_end> [prefix]}"
+I1="${2:?usage: m3-repeat.sh <i_start> <i_end> [prefix]}"
 PFX="${3:-m3_rep_$(date +%Y-%m-%d)}"
 
 "$ROOT/tools/run-meta.sh" --check-ac
 for i in $(seq "$I0" "$I1"); do
   RUN="${PFX}_$i"
-  echo "########## execução $i ($RUN): nova sessão"
-  RUN_NAME="${RUN}_down_antes" "$ROOT/compose/down.sh" --purge >/dev/null 2>&1 || true
+  echo "########## run $i ($RUN): new session"
+  RUN_NAME="${RUN}_down_before" "$ROOT/compose/down.sh" --purge >/dev/null 2>&1 || true
   "$ROOT/compose/up.sh" >/dev/null 2>&1
-  # espera o PX4 subir (o servidor da sonda roda no namespace do drone)
+  # wait for PX4 to come up (the probe server runs in the drone namespace)
   for _ in $(seq 1 120); do
     docker logs drone 2>&1 | grep -q "Startup script returned successfully" && break
     sleep 1
@@ -31,6 +31,6 @@ for i in $(seq "$I0" "$I1"); do
   RC=0
   "$ROOT/tools/m3-step.sh" "$RUN" || RC=$?
   echo "rc=$RC" >> "$ROOT/results/$RUN/session.txt"
-  echo "execução $i: rc=$RC"
+  echo "run $i: rc=$RC"
 done
 RUN_NAME="${PFX}_down_final" "$ROOT/compose/down.sh" >/dev/null 2>&1 || true

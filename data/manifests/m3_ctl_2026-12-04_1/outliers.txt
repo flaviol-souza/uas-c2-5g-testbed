@@ -1,17 +1,14 @@
-modo do controle do RLS: bypass (controle fora da fila de dados)
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 21; não explicados: 5
-    13  provável: carga do host
-     5  não explicado (ida, sem fila na ran; candidato: evento do host)
-     3  lado do UE/drone
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=   62 t=  2.378s R=1000k RTT=4.67 (mediana 3.62) ida+0.90 volta+0.15 -> provável: carga do host  intervalo de 1 s com CPU do host 33% (p75 da execução 22%); maiores: kirocrew-deskto 90%, kirocrew-deskto 70%, chrome 58%
-  seq=  215 t=  8.498s R=1000k RTT=6.73 (mediana 3.62) ida+2.87 volta+0.24 -> provável: carga do host  intervalo de 1 s com CPU do host 30% (p75 da execução 22%); maiores: chrome 107%, kirocrew-deskto 84%, kirocrew-deskto 37%
-  seq=  286 t= 11.338s R=1000k RTT=5.16 (mediana 3.62) ida+0.78 volta+0.75 -> lado do UE/drone  volta: resposta chegou ao gNB +0.84 ms atrasada
-  seq=  481 t= 19.138s R=1000k RTT=4.70 (mediana 3.62) ida+0.98 volta+0.10 -> provável: carga do host  intervalo de 1 s com CPU do host 25% (p75 da execução 22%); maiores: kirocrew-deskto 86%, kirocrew-deskto 34%, chrome 30%
-  seq=  515 t= 20.498s R=1000k RTT=4.80 (mediana 3.62) ida+1.10 volta+0.08 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  925 t= 36.898s R=100k RTT=34.37 (mediana 32.02) ida+1.73 volta+0.63 -> lado do UE/drone  volta: resposta chegou ao gNB +2.25 ms atrasada
-  seq= 1369 t= 54.658s R=100k RTT=34.35 (mediana 32.02) ida+2.21 volta+0.13 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1499 t= 59.858s R=100k RTT=33.90 (mediana 32.02) ida+1.55 volta+0.34 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1765 t= 70.498s R=1000k RTT=4.87 (mediana 3.60) ida+1.08 volta+0.19 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1801 t= 71.938s R=1000k RTT=5.18 (mediana 3.60) ida+0.55 volta+1.03 -> lado do UE/drone  volta: resposta chegou ao gNB +0.55 ms atrasada
-  seq= 2105 t= 84.098s R=1000k RTT=4.63 (mediana 3.60) ida+0.92 volta+0.11 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+RLS control mode: bypass (control outside the data queue)
+outliers (RTT > step median + 1.0 ms): 21; not explained: 1
+    17  probable: host load
+     3  UE/drone side
+     1  not explained (GCS->drone, no queue on ran; candidate: host event)
+host-load criterion base rate (all samples): 66%  <- above 10%: the host-load class does not discriminate in this run
+detail (all not explained and up to 3 of each other class):
+  seq=   62 t=  2.378s R=1000k RTT=4.67 (median 3.62) up+0.90 down+0.15 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 105%, kirocrew-deskto 90%, kirocrew-deskto 90%
+  seq=  215 t=  8.498s R=1000k RTT=6.73 (median 3.62) up+2.87 down+0.24 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 107%, kirocrew-deskto 84%, kirocrew-deskto 83%
+  seq=  286 t= 11.338s R=1000k RTT=5.16 (median 3.62) up+0.78 down+0.75 -> UE/drone side  drone->GCS: reply reached the gNB +0.84 ms late
+  seq=  481 t= 19.138s R=1000k RTT=4.70 (median 3.62) up+0.98 down+0.10 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 123%, kirocrew-deskto 100%, chrome 89%
+  seq=  925 t= 36.898s R=100k RTT=34.37 (median 32.02) up+1.73 down+0.63 -> UE/drone side  drone->GCS: reply reached the gNB +2.25 ms late
+  seq= 1499 t= 59.858s R=100k RTT=33.90 (median 32.02) up+1.55 down+0.34 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq= 1801 t= 71.938s R=1000k RTT=5.18 (median 3.60) up+0.55 down+1.03 -> UE/drone side  drone->GCS: reply reached the gNB +0.55 ms late

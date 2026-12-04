@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# perf-mode.sh — modo de energia da CPU para medir latência (governador e C-states).
+# perf-mode.sh — CPU power mode for latency measurement (governor and C-states).
 #
-# Estados de economia (C-states) acordam a CPU entre pacotes e somam dezenas de µs
-# ao atraso; para medir atrasos de ~0,3 ms isso importa. Este script:
-#   status   mostra governador, driver, turbo, perfil de plataforma e C-states (só leitura)
-#   verify   sai com 0 se governador = performance e os C-states profundos estão desligados
-#   set      aplica governador performance e desliga C-states com latência > C_STATE_MAX_LATENCY_US
-#            (padrão 10 µs: mantém POLL e C1). Salva o estado anterior para `restore`.
-#   restore  volta ao estado salvo por `set`
+# Power-saving states (C-states) wake the CPU between packets and add tens of µs
+# to the delay; when measuring delays of ~0.3 ms this matters. This script:
+#   status   shows governor, driver, turbo, platform profile and C-states (read-only)
+#   verify   exits 0 if governor = performance and the deep C-states are disabled
+#   set      applies the performance governor and disables C-states with latency > C_STATE_MAX_LATENCY_US
+#            (default 10 µs: keeps POLL and C1). Saves the previous state for `restore`.
+#   restore  goes back to the state saved by `set`
 #
-# `set` e `restore` escrevem em /sys por um contêiner privilegiado (sem sudo; o mesmo
-# caminho de host/load-modules.sh, com a mesma ressalva de segurança do VERSIONS.md).
-# A mudança vale até o reboot. NÃO é aplicada por padrão: ver C2_PERF_MODE em compose/up.sh.
+# `set` and `restore` write to /sys through a privileged container (no sudo; the same
+# path as host/load-modules.sh, with the same security caveat as in VERSIONS.md).
+# The change lasts until reboot. It is NOT applied by default: see C2_PERF_MODE in compose/up.sh.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,7 @@ CPU=/sys/devices/system/cpu
 MAXLAT="${C_STATE_MAX_LATENCY_US:-10}"
 SAVED="$HERE/.perf-mode.saved"   # git-ignored
 
-read_file() { cat "$1" 2>/dev/null || echo "n/d"; }
+read_file() { cat "$1" 2>/dev/null || echo "n/a"; }
 
 status() {
   local gov_summary idle_driver
@@ -27,7 +27,7 @@ status() {
   idle_driver=$(read_file "$CPU/cpuidle/current_driver")
   echo "cpu_model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
   echo "scaling_driver=$(read_file "$CPU/cpu0/cpufreq/scaling_driver")"
-  echo "governor=${gov_summary:-n/d}"
+  echo "governor=${gov_summary:-n/a}"
   echo "intel_pstate_status=$(read_file "$CPU/intel_pstate/status")"
   echo "no_turbo=$(read_file "$CPU/intel_pstate/no_turbo")"
   echo "platform_profile=$(read_file /sys/firmware/acpi/platform_profile)"
@@ -39,7 +39,7 @@ status() {
   done
 }
 
-# Imprime linhas "caminho valor" que realizam o modo performance.
+# Prints "path value" lines that implement performance mode.
 plan_set() {
   local g d lat
   for g in "$CPU"/cpu*/cpufreq/scaling_governor; do
@@ -53,15 +53,15 @@ plan_set() {
   done
 }
 
-# Imprime linhas "caminho valor" com o valor ATUAL dos mesmos caminhos.
+# Prints "path value" lines with the CURRENT value of the same paths.
 snapshot() {
   local p
   plan_set | while read -r p _; do echo "$p $(cat "$p")"; done
 }
 
-apply() { # lê "caminho valor" do stdin
+apply() { # reads "path value" from stdin
   docker run --rm -i --privileged "$HOST_TOOLS_IMAGE" \
-    sh -c 'while read -r p v; do echo "$v" > "$p" || echo "falhou: $p" >&2; done'
+    sh -c 'while read -r p v; do echo "$v" > "$p" || echo "failed: $p" >&2; done'
 }
 
 verify() {
@@ -80,22 +80,22 @@ verify() {
 
 case "${1:-status}" in
   status) status ;;
-  verify) verify && echo "perf-mode: OK (performance, C-states > ${MAXLAT} µs desligados)" \
-                  || { echo "perf-mode: NÃO aplicado"; exit 1; } ;;
+  verify) verify && echo "perf-mode: OK (performance, C-states > ${MAXLAT} µs disabled)" \
+                  || { echo "perf-mode: NOT applied"; exit 1; } ;;
   set|restore)
-    command -v docker >/dev/null || { echo "docker não encontrado"; exit 1; }
+    command -v docker >/dev/null || { echo "docker not found"; exit 1; }
     # shellcheck source=common.sh
     source "$HERE/common.sh"
     ensure_host_tools_image
     if [ "$1" = "set" ]; then
-      [ -f "$SAVED" ] || snapshot > "$SAVED"      # guarda o estado original uma única vez
+      [ -f "$SAVED" ] || snapshot > "$SAVED"      # saves the original state only once
       plan_set | apply
-      verify && echo "perf-mode: aplicado (estado original em $SAVED)" || { echo "perf-mode: falhou ao aplicar"; exit 1; }
+      verify && echo "perf-mode: applied (original state in $SAVED)" || { echo "perf-mode: failed to apply"; exit 1; }
     else
-      [ -f "$SAVED" ] || { echo "nada a restaurar ($SAVED não existe)"; exit 1; }
+      [ -f "$SAVED" ] || { echo "nothing to restore ($SAVED does not exist)"; exit 1; }
       apply < "$SAVED"
       rm -f "$SAVED"
-      echo "perf-mode: estado original restaurado"
+      echo "perf-mode: original state restored"
     fi ;;
-  *) echo "uso: $0 status|verify|set|restore"; exit 2 ;;
+  *) echo "usage: $0 status|verify|set|restore"; exit 2 ;;
 esac

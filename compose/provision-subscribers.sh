@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# provision-subscribers.sh — carrega todos os assinantes em compose/subscribers/*.json
-# no WebConsole do free5GC via API REST.
+# provision-subscribers.sh — loads every subscriber in compose/subscribers/*.json
+# into the free5GC WebConsole via the REST API.
 #
-# Uso: ./provision-subscribers.sh [--wait]
-#   --wait  aguarda o WebConsole ficar disponível antes de provisionar (útil logo
-#           após `docker compose up -d`; aguarda até WEBUI_TIMEOUT segundos).
+# Usage: ./provision-subscribers.sh [--wait]
+#   --wait  waits for the WebConsole to become available before provisioning (useful right
+#           after `docker compose up -d`; waits up to WEBUI_TIMEOUT seconds).
 #
-# Idempotente: se o IMSI já existe, faz PUT; caso contrário, POST.
-# Não usa -d @file (política proibida): lê o JSON com Python e posta via urllib.
+# Idempotent: if the IMSI already exists, does a PUT; otherwise, a POST.
+# Does not use -d @file (forbidden by policy): reads the JSON with Python and posts via urllib.
 #
-# Para adicionar um drone: copie compose/subscribers/drone-001.json,
-# ajuste ueId/permanentKeyValue/opcValue/gpsis e reexecute este script.
+# To add a drone: copy compose/subscribers/drone-001.json,
+# adjust ueId/permanentKeyValue/opcValue/gpsis and rerun this script.
 
 set -euo pipefail
 
@@ -24,20 +24,20 @@ WAIT=0
 for arg in "$@"; do [ "$arg" = "--wait" ] && WAIT=1; done
 
 # ------------------------------------------------------------------
-# 1. Aguarda o WebConsole (opcional)
+# 1. Wait for the WebConsole (optional)
 # ------------------------------------------------------------------
 if [ "$WAIT" -eq 1 ]; then
-  echo "Aguardando WebConsole em $WEBUI_URL (timeout ${WEBUI_TIMEOUT}s)..."
+  echo "Waiting for WebConsole at $WEBUI_URL (timeout ${WEBUI_TIMEOUT}s)..."
   ELAPSED=0
   until curl -s -o /dev/null -w '%{http_code}' "$WEBUI_URL/" | grep -q '200\|302'; do
     sleep 3; ELAPSED=$((ELAPSED+3))
-    [ "$ELAPSED" -ge "$WEBUI_TIMEOUT" ] && { echo "ERRO: WebConsole não respondeu em ${WEBUI_TIMEOUT}s"; exit 1; }
+    [ "$ELAPSED" -ge "$WEBUI_TIMEOUT" ] && { echo "ERROR: WebConsole did not respond within ${WEBUI_TIMEOUT}s"; exit 1; }
   done
   echo "WebConsole OK (${ELAPSED}s)"
 fi
 
 # ------------------------------------------------------------------
-# 2. Obtém token JWT
+# 2. Get JWT token
 # ------------------------------------------------------------------
 TOKEN=$(python3 - <<PYEOF
 import urllib.request, json, sys
@@ -56,18 +56,18 @@ except Exception as e:
     raise
 PYEOF
 )
-[ -z "$TOKEN" ] && { echo "ERRO: falha ao obter token JWT do WebConsole"; exit 1; }
-echo "Token JWT obtido."
+[ -z "$TOKEN" ] && { echo "ERROR: failed to get JWT token from the WebConsole"; exit 1; }
+echo "JWT token obtained."
 
 # ------------------------------------------------------------------
-# 3. Provisiona cada arquivo JSON
+# 3. Provision each JSON file
 # ------------------------------------------------------------------
 OK=0; FAIL=0
 
 for f in "$SUBS_DIR"/*.json; do
   [ -f "$f" ] || continue
 
-  # `if` evita que o set -e encerre o script antes de contar a falha.
+  # `if` keeps set -e from ending the script before the failure is counted.
   if python3 - "$f" "$TOKEN" "$WEBUI_URL" <<'PYEOF'
 import sys, json, urllib.request, urllib.error
 
@@ -80,14 +80,14 @@ plmn   = sub["plmnID"]        # e.g. 20893
 hdrs   = {"Content-Type": "application/json", "Token": token}
 body   = json.dumps(sub).encode()
 
-# Verifica se já existe
+# Check whether it already exists
 chk = urllib.request.Request(f"{base_url}/api/subscriber/{ue_id}/{plmn}",
                               headers=hdrs, method="GET")
 try:
     urllib.request.urlopen(chk)
     exists = True
 except urllib.error.HTTPError as e:
-    if e.code != 404:   # 404 = ainda não existe; qualquer outro código é erro
+    if e.code != 404:   # 404 = does not exist yet; any other code is an error
         print(f"FAIL  GET   {ue_id}  ({fpath})  HTTP {e.code}")
         sys.exit(1)
     exists = False
@@ -109,5 +109,5 @@ PYEOF
 done
 
 echo ""
-echo "Provisionamento concluído: ${OK} OK, ${FAIL} falhas."
+echo "Provisioning finished: ${OK} OK, ${FAIL} failures."
 [ "$FAIL" -eq 0 ] || exit 1

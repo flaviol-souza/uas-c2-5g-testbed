@@ -1,15 +1,16 @@
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 33; não explicados: 5
-    27  heartbeat do UE
-     3  não explicado (ida, sem fila na ran; candidato: evento do host)
-     2  não explicado (volta, sem fila na ran; candidato: evento do host)
-     1  lado do UE/drone
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=  614 t= 24.458s R=1000k RTT=4.71 (mediana 3.58) ida+0.07 volta+1.07 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
-  seq=  623 t= 24.818s R=1000k RTT=4.80 (mediana 3.58) ida+0.62 volta+0.61 -> lado do UE/drone  volta: resposta chegou ao gNB +0.64 ms atrasada
-  seq=  632 t= 25.178s R=1000k RTT=5.20 (mediana 3.58) ida+1.27 volta+0.36 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  815 t= 32.498s R=100k RTT=37.22 (mediana 31.86) ida+0.00 volta+5.36 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  835 t= 33.298s R=100k RTT=33.03 (mediana 31.86) ida+1.09 volta+0.09 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  841 t= 33.538s R=100k RTT=37.16 (mediana 31.86) ida+0.24 volta+5.08 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  867 t= 34.578s R=100k RTT=37.08 (mediana 31.86) ida+-0.02 volta+5.25 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  880 t= 35.098s R=100k RTT=32.87 (mediana 31.86) ida+0.11 volta+0.91 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
-  seq= 1496 t= 59.738s R=100k RTT=33.38 (mediana 31.86) ida+1.45 volta+0.09 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+RLS control mode: shared
+outliers (RTT > step median + 1.0 ms): 33; not explained: 5
+    27  UE heartbeat
+     3  not explained (GCS->drone, no queue on ran; candidate: host event)
+     2  not explained (drone->GCS, no queue on ran; candidate: host event)
+     1  UE/drone side
+detail (all not explained and up to 3 of each other class):
+  seq=  614 t= 24.458s R=1000k RTT=4.71 (median 3.58) up+0.07 down+1.07 -> not explained (drone->GCS, no queue on ran; candidate: host event)  
+  seq=  623 t= 24.818s R=1000k RTT=4.80 (median 3.58) up+0.62 down+0.61 -> UE/drone side  drone->GCS: reply reached the gNB +0.64 ms late
+  seq=  632 t= 25.178s R=1000k RTT=5.20 (median 3.58) up+1.27 down+0.36 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq=  815 t= 32.498s R=100k RTT=37.22 (median 31.86) up+0.00 down+5.36 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  835 t= 33.298s R=100k RTT=33.03 (median 31.86) up+1.09 down+0.09 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq=  841 t= 33.538s R=100k RTT=37.16 (median 31.86) up+0.24 down+5.08 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  867 t= 34.578s R=100k RTT=37.08 (median 31.86) up+-0.02 down+5.25 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  880 t= 35.098s R=100k RTT=32.87 (median 31.86) up+0.11 down+0.91 -> not explained (drone->GCS, no queue on ran; candidate: host event)  
+  seq= 1496 t= 59.738s R=100k RTT=33.38 (median 31.86) up+1.45 down+0.09 -> not explained (GCS->drone, no queue on ran; candidate: host event)  

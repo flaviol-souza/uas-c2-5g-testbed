@@ -1,25 +1,18 @@
-modo do controle do RLS: shared
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 56; não explicados: 8
-    27  heartbeat do UE
-    16  provável: carga do host
-     7  não explicado (ida, sem fila na ran; candidato: evento do host)
-     5  lado do UE/drone
-     1  não explicado (volta, sem fila na ran; candidato: evento do host)
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=   66 t=  2.530s R=1000k RTT=5.30 (mediana 3.60) ida+0.63 volta+1.06 -> lado do UE/drone  volta: resposta chegou ao gNB +0.81 ms atrasada
-  seq=   99 t=  3.850s R=1000k RTT=7.49 (mediana 3.60) ida+3.50 volta+0.40 -> provável: carga do host  intervalo de 1 s com CPU do host 40% (p75 da execução 29%); maiores: chrome 267%, kirocrew-deskto 41%, kirocrew-deskto 30%
-  seq=  100 t=  3.890s R=1000k RTT=5.57 (mediana 3.60) ida+1.54 volta+0.43 -> provável: carga do host  intervalo de 1 s com CPU do host 40% (p75 da execução 29%); maiores: chrome 267%, kirocrew-deskto 41%, kirocrew-deskto 30%
-  seq=  104 t=  4.050s R=1000k RTT=5.53 (mediana 3.60) ida+1.78 volta+0.15 -> provável: carga do host  intervalo de 1 s com CPU do host 40% (p75 da execução 29%); maiores: chrome 267%, kirocrew-deskto 41%, kirocrew-deskto 30%
-  seq=  615 t= 24.490s R=1000k RTT=4.65 (mediana 3.60) ida+0.13 volta+0.93 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
-  seq=  710 t= 28.290s R=1000k RTT=5.16 (mediana 3.60) ida+1.49 volta+0.07 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  731 t= 29.130s R=1000k RTT=5.62 (mediana 3.60) ida+0.05 volta+1.98 -> lado do UE/drone  volta: resposta chegou ao gNB +2.00 ms atrasada
-  seq=  733 t= 29.210s R=1000k RTT=5.18 (mediana 3.60) ida+1.50 volta+0.09 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  826 t= 32.930s R=100k RTT=37.06 (mediana 31.93) ida+-0.01 volta+5.16 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  852 t= 33.970s R=100k RTT=37.19 (mediana 31.93) ida+0.07 volta+5.21 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  878 t= 35.010s R=100k RTT=37.07 (mediana 31.93) ida+0.01 volta+5.14 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  952 t= 37.970s R=100k RTT=34.31 (mediana 31.93) ida+2.42 volta+-0.03 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1161 t= 46.330s R=100k RTT=35.68 (mediana 31.93) ida+0.07 volta+3.70 -> lado do UE/drone  volta: resposta chegou ao gNB +3.69 ms atrasada
-  seq= 1690 t= 67.490s R=1000k RTT=5.44 (mediana 3.60) ida+1.72 volta+0.12 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1797 t= 71.770s R=1000k RTT=5.47 (mediana 3.60) ida+1.67 volta+0.21 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1932 t= 77.170s R=1000k RTT=4.61 (mediana 3.60) ida+0.63 volta+0.39 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 2055 t= 82.090s R=1000k RTT=4.69 (mediana 3.60) ida+1.01 volta+0.09 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+RLS control mode: shared
+outliers (RTT > step median + 1.0 ms): 56; not explained: 1
+    27  UE heartbeat
+    23  probable: host load
+     5  UE/drone side
+     1  not explained (GCS->drone, no queue on ran; candidate: host event)
+host-load criterion base rate (all samples): 77%  <- above 10%: the host-load class does not discriminate in this run
+detail (all not explained and up to 3 of each other class):
+  seq=   66 t=  2.530s R=1000k RTT=5.30 (median 3.60) up+0.63 down+1.06 -> UE/drone side  drone->GCS: reply reached the gNB +0.81 ms late
+  seq=   99 t=  3.850s R=1000k RTT=7.49 (median 3.60) up+3.50 down+0.40 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 267%
+  seq=  100 t=  3.890s R=1000k RTT=5.57 (median 3.60) up+1.54 down+0.43 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 267%
+  seq=  104 t=  4.050s R=1000k RTT=5.53 (median 3.60) up+1.78 down+0.15 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 267%
+  seq=  731 t= 29.130s R=1000k RTT=5.62 (median 3.60) up+0.05 down+1.98 -> UE/drone side  drone->GCS: reply reached the gNB +2.00 ms late
+  seq=  826 t= 32.930s R=100k RTT=37.06 (median 31.93) up+-0.01 down+5.16 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  852 t= 33.970s R=100k RTT=37.19 (median 31.93) up+0.07 down+5.21 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  878 t= 35.010s R=100k RTT=37.07 (median 31.93) up+0.01 down+5.14 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq= 1161 t= 46.330s R=100k RTT=35.68 (median 31.93) up+0.07 down+3.70 -> UE/drone side  drone->GCS: reply reached the gNB +3.69 ms late
+  seq= 2055 t= 82.090s R=1000k RTT=4.69 (median 3.60) up+1.01 down+0.09 -> not explained (GCS->drone, no queue on ran; candidate: host event)  

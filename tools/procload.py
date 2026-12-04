@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""procload.py — carga de CPU por processo do HOST durante uma medição (substitui o pidstat).
+"""procload.py — per-process CPU load of the HOST during a measurement (replaces pidstat).
 
-Roda num contêiner com `--pid host` (vê todos os processos, inclusive os dos contêineres).
-A cada --interval s grava a CPU total do host e os --top processos que mais usaram CPU no intervalo.
-Relógio: CLOCK_MONOTONIC (o mesmo da c2probe e do cellctl), para alinhar com o trace.
+Runs in a container with `--pid host` (sees all processes, including those of the containers).
+Every --interval s it records the total host CPU and the --top processes that used the most CPU in the interval.
+Clock: CLOCK_MONOTONIC (same as c2probe and cellctl), to align with the trace.
 
-  docker run --rm --pid host -v <tools>:/tools:ro -v <out>:/out <imagem com python3> \\
+  docker run --rm --pid host -v <tools>:/tools:ro -v <out>:/out <image with python3> \\
       python3 /tools/procload.py --interval 1 --duration 110 --out /out/procload.csv
 CSV: t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct,container   (cpu_pct of one core = 100;
      container = 64-hex Docker container id from /proc/<pid>/cgroup, or "host")

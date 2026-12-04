@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""cellctl.py — controlador de células (M3): o "rádio" abstrato no nó do gNB.
-(Usa a CLI do tc: o pyroute2 0.9.5 falha com ERANGE em mudanças de taxa do netem; ver apply().)
+"""cellctl.py — cell controller (M3): the abstract "radio" on the gNB node.
+(Uses the tc CLI: pyroute2 0.9.5 fails with ERANGE on netem rate changes; see apply().)
 
-Modelo: uma célula = uma classe de fila no enlace `ran` do gNB.
-  Downlink: HTB na saída da interface do gNB na rede `ran` (classe 1:10 = célula 1),
-            folha `netem rate R limit N`; o UE é colocado na classe por filtro (IP do UE).
-  Uplink  : a entrada dessa interface é redirecionada (mirred) para ifb0, com a mesma
-            estrutura de classes (2:10) e folha netem.
-  HTB divide capacidade entre células; a folha netem modela serialização e fila
-  (HTB sozinho não atrasa um pacote isolado: ver tools/overhead.md).
-  Só o enlace `ran` é moldado; N3 (GTP-U, privnet) nunca. Só o RLS (UDP/4997) entra nas classes:
-  tráfego não-RLS do namespace do UE (Gazebo, multicast) não é rádio e não é moldado.
+Model: one cell = one queue class on the gNB `ran` link.
+  Downlink: HTB on the egress of the gNB interface on the `ran` network (class 1:10 = cell 1),
+            leaf `netem rate R limit N`; the UE is placed in the class by a filter (UE IP).
+  Uplink  : the ingress of that interface is redirected (mirred) to ifb0, with the same
+            class structure (2:10) and a netem leaf.
+  HTB shares capacity between cells; the netem leaf models serialization and queueing
+  (HTB alone does not delay an isolated packet: see tools/overhead.md).
+  Only the `ran` link is shaped; N3 (GTP-U, privnet) never is. Only RLS (UDP/4997) enters the classes:
+  non-RLS traffic in the UE namespace (Gazebo, multicast) is not radio and is not shaped.
 
-Subcomandos (rodar no contêiner `cell`, netns do gNB):
+Subcommands (run in the `cell` container, gNB netns):
   setup    --ue-ip IP [--queue-limit 50] [--rate-down BPS] [--rate-up BPS]
-  run      --trace CSV --duration S [--dt 0.1] --out CSV     (controlador dirigido por trace)
+  run      --trace CSV --duration S [--dt 0.1] --out CSV     (trace-driven controller)
   teardown
   show
 
-Trace (CSV): t_s,down_bps,up_bps — constante por trechos, vale a partir de t_s.
+Trace (CSV): t_s,down_bps,up_bps — piecewise constant, valid from t_s on.
 
-Auto-verificação: `run` mede a taxa de atualização realmente obtida e sai com código 3
-se desviar mais de --tol (5%) da pedida (1/dt). Relógio: CLOCK_MONOTONIC.
+Self-check: `run` measures the update rate actually achieved and exits with code 3
+if it deviates by more than --tol (5%) from the requested one (1/dt). Clock: CLOCK_MONOTONIC.
 """
 import argparse
 import csv
@@ -30,24 +30,24 @@ import sys
 import time
 
 RAN_PREFIX = "10.100.202."
-LINK_RATE = "1gbit"          # teto do HTB: nunca limita; quem limita é o netem da folha
-RLS_PORT = 4997              # só o RLS é o "rádio"; o resto da ran NÃO é moldado
-MIN_RATE_BPS = 100_000        # piso de M3 (ver tools/overhead.md)
-# Controle do RLS (heartbeat 4, heartbeat ack 5, PDU ack 7, PDU RRC = tipo 6 com pduType 1) é artefato
-# do emulador: no modo "bypass" ele vai para uma classe própria FORA do serializador dos dados (não
-# enfileira com o C2) e a sua taxa média é descontada da capacidade dos dados. Taxas medidas nas
-# capturas de results/m3_rep_2026-12-04_{1..5} (tools/overhead.md, Revision 2).
-CTRL_BPS_DOWN = 645           # heartbeat ack 59 B/s + MIB 71 B e SIB1 156 B a cada 10 s
+LINK_RATE = "1gbit"          # HTB ceiling: never limits; the leaf netem does the limiting
+RLS_PORT = 4997              # only RLS is the "radio"; the rest of the ran is NOT shaped
+MIN_RATE_BPS = 100_000        # M3 floor (see tools/overhead.md)
+# RLS control (heartbeat 4, heartbeat ack 5, PDU ack 7, RRC PDU = type 6 with pduType 1) is an
+# emulator artifact: in "bypass" mode it goes to its own class OUTSIDE the data serializer (it does
+# not queue with the C2) and its average rate is subtracted from the data capacity. Rates measured in the
+# captures of results/m3_rep_2026-12-04_{1..5} (tools/overhead.md, Revision 2).
+CTRL_BPS_DOWN = 645           # heartbeat ack 59 B/s + MIB 71 B and SIB1 156 B every 10 s
 CTRL_BPS_UP = 525             # heartbeat 67 B/s
-RLS_TYPE_AT = 32              # offset do tipo RLS a partir do cabeçalho IP (20 B IP + 8 B UDP + 4)
-RLS_PDUTYPE_AT = 41           # offset do pduType (tipo 6)
+RLS_TYPE_AT = 32              # offset of the RLS type from the IP header (20 B IP + 8 B UDP + 4)
+RLS_PDUTYPE_AT = 41           # offset of pduType (type 6)
 clock = time.monotonic_ns
 
 
 def sh(*args, check=True):
     r = subprocess.run(args, capture_output=True, text=True)
     if check and r.returncode != 0:
-        sys.exit(f"falhou: {' '.join(args)}\n{r.stderr.strip()}")
+        sys.exit(f"failed: {' '.join(args)}\n{r.stderr.strip()}")
     return r.stdout
 
 
@@ -56,7 +56,7 @@ def ran_iface():
         f = line.split()
         if f[3].startswith(RAN_PREFIX):
             return f[1]
-    sys.exit(f"nenhuma interface com IP {RAN_PREFIX}x neste namespace")
+    sys.exit(f"no interface with IP {RAN_PREFIX}x in this namespace")
 
 
 def netem_args(bps, limit):
@@ -68,7 +68,7 @@ def data_rate(bps, ctrl_bps, mode):
 
 
 def control_filters(dev, parent, flow, base):
-    """Classifica o controle do RLS em `flow` (prio 1, antes do filtro de dados, prio 2)."""
+    """Classify RLS control into `flow` (prio 1, before the data filter, prio 2)."""
     for t in ("0x04", "0x05", "0x07"):
         sh("tc", "filter", "add", "dev", dev, "protocol", "ip", "parent", parent, "prio", "1",
            "u32", *base, "match", "u8", t, "0xff", "at", str(RLS_TYPE_AT), "flowid", flow)
@@ -78,8 +78,8 @@ def control_filters(dev, parent, flow, base):
 
 
 def build_tree(dev, root, bps, limit):
-    """root = 'handle' do HTB (1 ou 2). Classes: root:1 (total), root:10 (célula 1, dados),
-    root:20 (controle do RLS, sem netem), root:30 (padrão)."""
+    """root = HTB 'handle' (1 or 2). Classes: root:1 (total), root:10 (cell 1, data),
+    root:20 (RLS control, no netem), root:30 (default)."""
     sh("tc", "qdisc", "replace", "dev", dev, "root", "handle", f"{root}:", "htb", "default", "30")
     sh("tc", "class", "replace", "dev", dev, "parent", f"{root}:", "classid", f"{root}:1",
        "htb", "rate", LINK_RATE, "ceil", LINK_RATE)
@@ -92,7 +92,7 @@ def build_tree(dev, root, bps, limit):
 
 def setup(a):
     dev = ran_iface()
-    teardown(None, quiet=True)   # idempotente: começa sempre de uma árvore limpa
+    teardown(None, quiet=True)   # idempotent: always starts from a clean tree
     down = data_rate(a.rate_down, CTRL_BPS_DOWN, a.control)
     up = data_rate(a.rate_up, CTRL_BPS_UP, a.control)
     dl_base = ["match", "ip", "dst", f"{a.ue_ip}/32", "match", "ip", "protocol", "17", "0xff",
@@ -118,7 +118,7 @@ def setup(a):
        "match", "ip", "dport", str(RLS_PORT), "0xffff",
        "action", "mirred", "egress", "redirect", "dev", "ifb0")
     print(f"ok: dev={dev} ue={a.ue_ip} control={a.control} nominal down={a.rate_down} up={a.rate_up} bit/s "
-          f"dados down={down} up={up} bit/s limit={a.queue_limit} pkts")
+          f"data down={down} up={up} bit/s limit={a.queue_limit} pkts")
 
 
 def teardown(_, quiet=False):
@@ -127,7 +127,7 @@ def teardown(_, quiet=False):
     sh("tc", "qdisc", "del", "dev", dev, "ingress", check=False)
     sh("ip", "link", "del", "ifb0", check=False)
     if not quiet:
-        print("tc removido de", dev, "e ifb0")
+        print("tc removed from", dev, "and ifb0")
 
 
 def show(_):
@@ -135,7 +135,7 @@ def show(_):
     for d in (dev, "ifb0"):
         print(f"== {d}")
         print(sh("tc", "-s", "qdisc", "show", "dev", d, check=False).strip())
-    print("== todas as interfaces com qdisc não padrão")
+    print("== all interfaces with a non-default qdisc")
     print(sh("tc", "qdisc", "show").strip())
 
 
@@ -146,7 +146,7 @@ def load_trace(path):
             rows.append((float(r["t_s"]), int(r["down_bps"]), int(r["up_bps"])))
     rows.sort()
     if not rows or rows[0][0] != 0:
-        sys.exit("o trace deve começar em t_s=0")
+        sys.exit("the trace must start at t_s=0")
     return rows
 
 
@@ -169,12 +169,12 @@ def run(a):
     rows = load_trace(a.trace)
     for _, d, u in rows:
         if d < MIN_RATE_BPS or u < MIN_RATE_BPS:
-            sys.exit(f"taxa abaixo do piso de {MIN_RATE_BPS} b/s (risco de perder heartbeats do RLS)")
+            sys.exit(f"rate below the floor of {MIN_RATE_BPS} b/s (risk of losing RLS heartbeats)")
     dev = ran_iface()
 
     def apply(ifname, parent, handle, bps):
-        # CLI do tc, não pyroute2: o pyroute2 0.9.5 devolve ERANGE (34) em QUALQUER mudança de
-        # taxa do netem neste kernel (testado: change/replace, com/sem limit/delay); a CLI funciona.
+        # tc CLI, not pyroute2: pyroute2 0.9.5 returns ERANGE (34) on ANY netem rate change
+        # on this kernel (tested: change/replace, with/without limit/delay); the CLI works.
         sh("tc", "qdisc", "change", "dev", ifname, "parent", parent, "handle", handle,
            *netem_args(bps, a.queue_limit))
 
@@ -215,12 +215,12 @@ def run(a):
         f.write("tick,due_ns,actual_ns,down_bps,up_bps,applied,call_us,down_eff_bps,up_eff_bps\n")
         for r in log:
             f.write(",".join(str(x) for x in r) + "\n")
-    print(f"CONTROLADOR: ticks={n} dt={a.dt}s duracao={span:.2f}s taxa_obtida={got:.3f}Hz (pedida {want:.3f}) "
-          f"desvio={100 * dev_rate:.2f}% atraso_do_tick p99={pct(late, 99):.3f} max={max(late):.3f} ms "
-          f"| mudancas_aplicadas={len(calls)} chamada p99={pct(calls, 99) if calls else 0:.0f} us "
+    print(f"CONTROLLER: ticks={n} dt={a.dt}s duration={span:.2f}s achieved_rate={got:.3f}Hz (requested {want:.3f}) "
+          f"deviation={100 * dev_rate:.2f}% tick_delay p99={pct(late, 99):.3f} max={max(late):.3f} ms "
+          f"| changes_applied={len(calls)} call p99={pct(calls, 99) if calls else 0:.0f} us "
           f"| queue_limit={a.queue_limit} pkts | control={a.control} | t0_monotonic_ns={t0}")
     if dev_rate > a.tol:
-        print(f"ERRO: taxa de atualização {got:.3f} Hz desvia {100 * dev_rate:.1f}% da pedida; execução INVÁLIDA.",
+        print(f"ERROR: update rate {got:.3f} Hz deviates {100 * dev_rate:.1f}% from the requested one; run INVALID.",
               file=sys.stderr)
         sys.exit(3)
 
@@ -234,7 +234,7 @@ if __name__ == "__main__":
     s.add_argument("--rate-down", type=int, default=100_000_000)
     s.add_argument("--rate-up", type=int, default=100_000_000)
     s.add_argument("--control", choices=("bypass", "shared"), default="bypass",
-                   help="bypass: controle do RLS fora da fila de dados, taxa descontada; shared: modelo antigo")
+                   help="bypass: RLS control outside the data queue, rate subtracted; shared: old model")
     r = sub.add_parser("run")
     r.add_argument("--trace", required=True)
     r.add_argument("--duration", type=float, required=True)

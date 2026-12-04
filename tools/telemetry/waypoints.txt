@@ -1,9 +1,9 @@
-# Perfil de telemetria do C2: "Steer to waypoints", mensagem originada no UAV.
-# Fonte: 3GPP TS 22.125 v19.2.0 (22125-j20.zip, sha256 8b6dcea5…d602), Tabela 7.2-1:
-#   intervalo típico 1 s, tamanho típico 84–140 B (camada de aplicação, sem cabeçalhos; nota 1),
-#   latência fim a fim 1 s, confiabilidade 99,9%, ACK positivo não requerido.
-# Escolha: 3 mensagens MAVLink v2 a 1 Hz, ~104 B/s de aplicação (HEARTBEAT 21 + GLOBAL_POSITION_INT 40
-#   + SYS_STATUS 43 B, com 12 B de cabeçalho/CRC MAVLink cada) -> ~0,83 kb/s.
+# C2 telemetry profile: "Steer to waypoints", UAV-originated message.
+# Source: 3GPP TS 22.125 v19.2.0 (22125-j20.zip, sha256 8b6dcea5…d602), Table 7.2-1:
+#   typical interval 1 s, typical size 84–140 B (application layer, no headers; note 1),
+#   end-to-end latency 1 s, reliability 99.9%, positive ACK not required.
+# Choice: 3 MAVLink v2 messages at 1 Hz, ~104 B/s of application data (HEARTBEAT 21 + GLOBAL_POSITION_INT 40
+#   + SYS_STATUS 43 B, with 12 B of MAVLink header/CRC each) -> ~0.83 kb/s.
 # STREAM  HZ
 HEARTBEAT 1
 GLOBAL_POSITION_INT 1

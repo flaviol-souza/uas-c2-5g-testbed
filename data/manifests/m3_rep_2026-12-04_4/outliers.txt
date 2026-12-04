@@ -1,10 +1,11 @@
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 30; não explicados: 3
-    27  heartbeat do UE
-     3  não explicado (ida, sem fila na ran; candidato: evento do host)
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=  665 t= 26.494s R=1000k RTT=7.18 (mediana 3.59) ida+3.50 volta+0.11 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  823 t= 32.814s R=100k RTT=37.11 (mediana 31.89) ida+0.01 volta+5.25 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  849 t= 33.854s R=100k RTT=37.08 (mediana 31.89) ida+-0.01 volta+5.24 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  874 t= 34.854s R=100k RTT=37.47 (mediana 31.89) ida+0.45 volta+5.17 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq= 1626 t= 64.934s R=1000k RTT=4.96 (mediana 3.59) ida+1.22 volta+0.16 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq= 1629 t= 65.054s R=1000k RTT=6.89 (mediana 3.59) ida+3.22 volta+0.10 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+RLS control mode: shared
+outliers (RTT > step median + 1.0 ms): 30; not explained: 3
+    27  UE heartbeat
+     3  not explained (GCS->drone, no queue on ran; candidate: host event)
+detail (all not explained and up to 3 of each other class):
+  seq=  665 t= 26.494s R=1000k RTT=7.18 (median 3.59) up+3.50 down+0.11 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq=  823 t= 32.814s R=100k RTT=37.11 (median 31.89) up+0.01 down+5.25 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  849 t= 33.854s R=100k RTT=37.08 (median 31.89) up+-0.01 down+5.24 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  874 t= 34.854s R=100k RTT=37.47 (median 31.89) up+0.45 down+5.17 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq= 1626 t= 64.934s R=1000k RTT=4.96 (median 3.59) up+1.22 down+0.16 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq= 1629 t= 65.054s R=1000k RTT=6.89 (median 3.59) up+3.22 down+0.10 -> not explained (GCS->drone, no queue on ran; candidate: host event)  

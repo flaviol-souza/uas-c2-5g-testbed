@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""c2probe.py — sonda de atraso do C2 na camada de aplicação (KPI da tese).
+"""c2probe.py — application-layer C2 delay probe (thesis KPI).
 
-Eco UDP entre a GCS (cliente) e o drone (servidor), a taxa FIXA, com pacote de
-tamanho configurável (TS 22.125: ~100 B em "steer to waypoints", 24 B em
-"direct stick"). Cabeçalho de 24 B: seq u32 | t_send u64 | t_srv_rx u64 | proc_ns u32.
+UDP echo between the GCS (client) and the drone (server) at a FIXED rate, with a
+configurable packet size (TS 22.125: ~100 B for "steer to waypoints", 24 B for
+"direct stick"). 24 B header: seq u32 | t_send u64 | t_srv_rx u64 | proc_ns u32.
 
-Relógio: CLOCK_MONOTONIC (time.monotonic_ns). É um só para todos os contêineres
-(mesmo kernel), então atraso de ida e de volta são válidos separadamente, e não
-sofre saltos do NTP no meio da medição. NÃO é comparável a horário de parede.
+Clock: CLOCK_MONOTONIC (time.monotonic_ns). It is a single clock for all containers
+(same kernel), so the GCS->drone and drone->GCS delays are each valid on their own,
+and it does not suffer NTP jumps in the middle of a measurement. It is NOT comparable
+to wall-clock time.
 
-Auto-verificação (obrigatória): ao fim, o cliente calcula a taxa de envio
-realmente obtida e SAI COM ERRO (código 3) se ela desviar mais de --tol (5%) da
-pedida. Foi a falta dessa verificação que deixou passar uma linha de base medida
-em rajada em vez de a 25 Hz (ver logbook, correção de 2026-12-04).
+Self-check (mandatory): at the end, the client computes the send rate actually
+achieved and EXITS WITH AN ERROR (code 3) if it deviates by more than --tol (5%) from
+the requested one. The lack of this check let a baseline measured in a burst instead
+of at 25 Hz go unnoticed (see logbook, correction of 2026-12-04).
 
-  servidor (no drone):  c2probe.py server [--port 14999]
-  cliente  (na GCS):    c2probe.py client --dst 10.61.0.1 --rate 25 --size 100 --duration 200 --out /results/x.csv
-  calibração (loopback, mesmo namespace): server e client com --dst 127.0.0.1
-CSV: seq,t_send_ns,t_srv_rx_ns,t_recv_ns,proc_ns  (perdidos: campos vazios)
+  server (on the drone):  c2probe.py server [--port 14999]
+  client (on the GCS):    c2probe.py client --dst 10.61.0.1 --rate 25 --size 100 --duration 200 --out /results/x.csv
+  calibration (loopback, same namespace): server and client with --dst 127.0.0.1
+CSV: seq,t_send_ns,t_srv_rx_ns,t_recv_ns,proc_ns  (lost: empty fields)
 """
 import argparse
 import select
@@ -33,7 +34,7 @@ clock = time.monotonic_ns
 def server(port):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("0.0.0.0", port))
-    print(f"[c2probe] servidor em 0.0.0.0:{port}", flush=True)
+    print(f"[c2probe] server on 0.0.0.0:{port}", flush=True)
     while True:
         data, addr = s.recvfrom(2048)
         t_rx = clock()
@@ -51,7 +52,7 @@ def pct(v, p):
 
 def client(a):
     if a.size < HDR.size:
-        sys.exit(f"--size mínimo é {HDR.size}")
+        sys.exit(f"minimum --size is {HDR.size}")
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setblocking(False)
     s.connect((a.dst, a.port))
@@ -61,7 +62,7 @@ def client(a):
     pad = b"\0" * (a.size - HDR.size)
 
     def drain_until(deadline_ns):
-        """Lê tudo o que chegar até o prazo; só retorna DEPOIS do prazo."""
+        """Read everything that arrives until the deadline; returns only AFTER the deadline."""
         while True:
             remaining = (deadline_ns - clock()) / 1e9
             r, _, _ = select.select([s], [], [], max(0.0, remaining))
@@ -80,7 +81,7 @@ def client(a):
             if remaining <= 0:
                 return
 
-    t0 = clock() + 100_000_000  # começa 100 ms adiante
+    t0 = clock() + 100_000_000  # starts 100 ms ahead
     sent_at = []
     due_at = []
     for i in range(n):
@@ -90,12 +91,12 @@ def client(a):
         try:
             s.send(HDR.pack(i, ts, 0, 0) + pad)
         except OSError:
-            pass  # conta como perda
+            pass  # counts as a loss
         sent_at.append(ts)
         due_at.append(due)
-    drain_until(clock() + int(a.grace * 1e9))  # últimas respostas
+    drain_until(clock() + int(a.grace * 1e9))  # last replies
 
-    # --- auto-verificação da taxa de envio ---
+    # --- send-rate self-check ---
     span = (sent_at[-1] - sent_at[0]) / 1e9
     got_rate = (n - 1) / span if span > 0 else float("inf")
     gaps = [(b - x) / 1e6 for x, b in zip(sent_at, sent_at[1:])]
@@ -103,7 +104,7 @@ def client(a):
     dev = abs(got_rate - a.rate) / a.rate
 
     rtt = [(v[2] - v[0]) / 1e6 for v in rows.values()]
-    up = [(v[1] - v[0]) / 1e6 for v in rows.values()]            # GCS -> drone (comando)
+    up = [(v[1] - v[0]) / 1e6 for v in rows.values()]            # GCS -> drone (command)
     down = [(v[2] - v[1] - v[3]) / 1e6 for v in rows.values()]   # drone -> GCS
     if a.out:
         with open(a.out, "w") as f:
@@ -111,18 +112,18 @@ def client(a):
             for i in range(n):
                 f.write(f"{i},{','.join(str(x) for x in rows[i])}\n" if i in rows else f"{i},,,,\n")
     lost = n - len(rows)
-    print(f"enviados={n} recebidos={len(rows)} perda={100 * lost / n:.2f}% "
-          f"taxa_pedida={a.rate}Hz tamanho={a.size}B dst={a.dst}")
-    print(f"ENVIO: duracao={span:.2f}s taxa_obtida={got_rate:.3f}Hz desvio={100 * dev:.2f}% "
-          f"intervalo p50={pct(gaps, 50):.3f} p99={pct(gaps, 99):.3f} ms | "
-          f"atraso_do_agendamento p99={pct(late, 99):.3f} max={max(late):.3f} ms")
+    print(f"sent={n} received={len(rows)} loss={100 * lost / n:.2f}% "
+          f"requested_rate={a.rate}Hz size={a.size}B dst={a.dst}")
+    print(f"SEND: duration={span:.2f}s achieved_rate={got_rate:.3f}Hz deviation={100 * dev:.2f}% "
+          f"interval p50={pct(gaps, 50):.3f} p99={pct(gaps, 99):.3f} ms | "
+          f"scheduling_delay p99={pct(late, 99):.3f} max={max(late):.3f} ms")
     if rtt:
-        for nome, v in (("RTT", rtt), ("GCS->drone", up), ("drone->GCS", down)):
-            print(f"{nome:11s} ms  min={min(v):.3f} p50={pct(v, 50):.3f} p99={pct(v, 99):.3f} "
+        for name, v in (("RTT", rtt), ("GCS->drone", up), ("drone->GCS", down)):
+            print(f"{name:11s} ms  min={min(v):.3f} p50={pct(v, 50):.3f} p99={pct(v, 99):.3f} "
                   f"p99.9={pct(v, 99.9):.3f} max={max(v):.3f}")
     if dev > a.tol:
-        print(f"ERRO: taxa obtida {got_rate:.3f} Hz desvia {100 * dev:.1f}% da pedida "
-              f"({a.rate} Hz; tolerância {100 * a.tol:.0f}%). Medição INVÁLIDA.", file=sys.stderr)
+        print(f"ERROR: achieved rate {got_rate:.3f} Hz deviates {100 * dev:.1f}% from the requested one "
+              f"({a.rate} Hz; tolerance {100 * a.tol:.0f}%). Measurement INVALID.", file=sys.stderr)
         sys.exit(3)
 
 
@@ -138,7 +139,7 @@ if __name__ == "__main__":
     c.add_argument("--size", type=int, default=100)
     c.add_argument("--duration", type=float, default=60)
     c.add_argument("--grace", type=float, default=1.0)
-    c.add_argument("--tol", type=float, default=0.05, help="desvio máximo da taxa (fração)")
+    c.add_argument("--tol", type=float, default=0.05, help="maximum rate deviation (fraction)")
     c.add_argument("--out")
     a = p.parse_args()
     server(a.port) if a.mode == "server" else client(a)

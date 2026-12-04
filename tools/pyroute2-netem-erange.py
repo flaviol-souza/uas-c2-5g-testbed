@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""pyroute2-netem-erange.py — exemplo mínimo: o pyroute2 falha ao mudar a taxa de um netem.
+"""pyroute2-netem-erange.py — minimal example: pyroute2 fails when changing the rate of a netem.
 
-Precisa de NET_ADMIN e de uma interface descartável. Uso (num contêiner):
+Needs NET_ADMIN and a throwaway interface. Usage (in a container):
   ip link add d0 type dummy && ip link set d0 up
   tc qdisc add dev d0 root handle 10: netem rate 1mbit limit 50
   python3 pyroute2-netem-erange.py d0
-Esperado: a taxa passa a 100 kbit (como faz `tc qdisc change dev d0 root handle 10: netem rate 100kbit limit 50`).
-Observado (pyroute2 0.9.5, kernel 6.8): NetlinkError (34, 'Numerical result out of range').
+Expected: the rate becomes 100 kbit (as `tc qdisc change dev d0 root handle 10: netem rate 100kbit limit 50` does).
+Observed (pyroute2 0.9.5, kernel 6.8): NetlinkError (34, 'Numerical result out of range').
 """
 import sys
 

@@ -1,13 +1,14 @@
-pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 31; não explicados: 3
-    27  heartbeat do UE
-     2  não explicado (ida, sem fila na ran; candidato: evento do host)
-     1  não explicado (volta, sem fila na ran; candidato: evento do host)
+RLS control mode: shared
+outliers (RTT > step median + 1.0 ms): 31; not explained: 3
+    27  UE heartbeat
+     2  not explained (GCS->drone, no queue on ran; candidate: host event)
+     1  not explained (drone->GCS, no queue on ran; candidate: host event)
      1  heartbeat ack
-detalhe (todos os não explicados e até 3 de cada outra classe):
-  seq=  231 t=  9.138s R=1000k RTT=4.61 (mediana 3.58) ida+0.67 volta+0.38 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  818 t= 32.618s R=100k RTT=37.00 (mediana 31.90) ida+-0.05 volta+5.17 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  844 t= 33.658s R=100k RTT=37.11 (mediana 31.90) ida+0.04 volta+5.18 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq=  860 t= 34.298s R=100k RTT=32.97 (mediana 31.90) ida+1.02 volta+0.07 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
-  seq=  870 t= 34.698s R=100k RTT=37.12 (mediana 31.90) ida+-0.01 volta+5.25 -> heartbeat do UE  volta: à frente ['heartbeat']
-  seq= 1074 t= 42.858s R=100k RTT=33.85 (mediana 31.90) ida+-0.07 volta+2.03 -> não explicado (volta, sem fila na ran; candidato: evento do host)  
-  seq= 1183 t= 47.218s R=100k RTT=34.15 (mediana 31.90) ida+2.32 volta+-0.05 -> heartbeat ack  ida: à frente ['heartbeat_ack'] (59 B = até 4.72 ms)
+detail (all not explained and up to 3 of each other class):
+  seq=  231 t=  9.138s R=1000k RTT=4.61 (median 3.58) up+0.67 down+0.38 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq=  818 t= 32.618s R=100k RTT=37.00 (median 31.90) up+-0.05 down+5.17 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  844 t= 33.658s R=100k RTT=37.11 (median 31.90) up+0.04 down+5.18 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq=  860 t= 34.298s R=100k RTT=32.97 (median 31.90) up+1.02 down+0.07 -> not explained (GCS->drone, no queue on ran; candidate: host event)  
+  seq=  870 t= 34.698s R=100k RTT=37.12 (median 31.90) up+-0.01 down+5.25 -> UE heartbeat  drone->GCS: ahead ['heartbeat']
+  seq= 1074 t= 42.858s R=100k RTT=33.85 (median 31.90) up+-0.07 down+2.03 -> not explained (drone->GCS, no queue on ran; candidate: host event)  
+  seq= 1183 t= 47.218s R=100k RTT=34.15 (median 31.90) up+2.32 down+-0.05 -> heartbeat ack  GCS->drone: ahead ['heartbeat_ack'] (59 B = up to 4.72 ms)
