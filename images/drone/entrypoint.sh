@@ -23,7 +23,7 @@ PX4_GZ_WORLD="${PX4_GZ_WORLD:-default}"
 C2_POOL_PREFIX="${C2_POOL_PREFIX:?variável C2_POOL_PREFIX não definida}"
 echo "[drone] Aguardando sessão PDU do C2 (pool ${C2_POOL_PREFIX}x)..."
 C2_IF=""; UE_IP=""
-for i in $(seq 1 90); do
+for _ in $(seq 1 90); do
     line=$(ip -4 -o addr show | awk -v p="$C2_POOL_PREFIX" '$2 ~ /^uesimtun/ && index($4,p)==1 {print $2, $4; exit}')
     if [ -n "$line" ]; then C2_IF=${line% *}; UE_IP=${line#* }; UE_IP=${UE_IP%/*}; break; fi
     sleep 1

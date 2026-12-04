@@ -66,9 +66,9 @@ OK=0; FAIL=0
 
 for f in "$SUBS_DIR"/*.json; do
   [ -f "$f" ] || continue
-  FNAME="$(basename "$f")"
 
-  python3 - "$f" "$TOKEN" "$WEBUI_URL" <<'PYEOF'
+  # `if` evita que o set -e encerre o script antes de contar a falha.
+  if python3 - "$f" "$TOKEN" "$WEBUI_URL" <<'PYEOF'
 import sys, json, urllib.request, urllib.error
 
 fpath, token, base_url = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -87,7 +87,10 @@ try:
     urllib.request.urlopen(chk)
     exists = True
 except urllib.error.HTTPError as e:
-    exists = (e.code == 200)
+    if e.code != 404:   # 404 = ainda não existe; qualquer outro código é erro
+        print(f"FAIL  GET   {ue_id}  ({fpath})  HTTP {e.code}")
+        sys.exit(1)
+    exists = False
 
 method = "PUT" if exists else "POST"
 url    = f"{base_url}/api/subscriber/{ue_id}/{plmn}"
@@ -102,8 +105,7 @@ ok = status in (200, 201, 204)
 print(f"{'OK' if ok else 'FAIL'}  {method:4s}  {ue_id}  ({fpath})  HTTP {status}")
 sys.exit(0 if ok else 1)
 PYEOF
-
-  if [ $? -eq 0 ]; then OK=$((OK+1)); else FAIL=$((FAIL+1)); fi
+  then OK=$((OK+1)); else FAIL=$((FAIL+1)); fi
 done
 
 echo ""

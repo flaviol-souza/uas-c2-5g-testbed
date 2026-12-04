@@ -17,6 +17,12 @@ x-log: &log
 services:
   free5gc-upf:
     logging: *log
+    # Sem NAT pool-do-UE -> dn: a GCS vê o IP real do drone. A regra mora no comando da
+    # própria UPF (-I = antes do MASQUERADE), então sobrevive a um restart do contêiner.
+    command: >
+      bash -c "./upf-iptables.sh &&
+      iptables -t nat -I POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT &&
+      ./upf -c ./config/upfcfg.yaml"
     networks:
       dn:
         ipv4_address: 10.100.201.2
@@ -48,6 +54,11 @@ services:
     logging: *log
   free5gc-webui:
     logging: *log
+    # O WebConsole (login padrão admin/free5gc) só escuta no localhost do host.
+    ports: !override
+      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:2122:2122"
+      - "127.0.0.1:2121:2121"
   n3iwue:
     logging: *log
 

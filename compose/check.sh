@@ -14,10 +14,16 @@ ok()   { echo "  [ok]   $*"; }
 fail() { echo "  [FAIL] $*"; FAIL=1; }
 
 echo "=== M1: núcleo ==="
-dc ps --format '{{.Name}} {{.Status}}' | grep -v -E ' Up ' && fail "contêiner fora de Up" || ok "todos Up"
+EXPECTED="mongodb nrf udr udm ausf nssf pcf chf amf smf upf webui ueransim ue drone gcs"
+for c in $EXPECTED; do
+  st=$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$c" 2>/dev/null || echo "ausente 0")
+  [ "$st" = "running 0" ] || fail "contêiner $c: $st (esperado: running 0)"
+done
+[ "$FAIL" -eq 0 ] && ok "os $(wc -w <<<"$EXPECTED") contêineres esperados existem, rodando e sem restart"
 docker logs ueransim 2>&1 | grep -q "NG Setup Response received" && ok "NG Setup (gNB recebeu a resposta do AMF)" || fail "sem NG Setup"
 docker logs upf 2>&1 | grep -i -E "error" | tail -3
-docker logs ue 2>&1 | grep -c "PDU Session establishment is successful" | grep -q -E '^[1-9]' && ok "sessão PDU do UE" || fail "UE sem sessão PDU"
+NPDU=$(docker logs ue 2>&1 | grep -c "PDU Session establishment is successful" || true)
+[ "$NPDU" -eq 2 ] && ok "as 2 sessões PDU do UE (PSI 1 e PSI 2)" || fail "sessões PDU do UE: $NPDU (esperado 2)"
 
 echo "=== M2: topologia ==="
 # O ue e a GCS não podem compartilhar nenhuma rede Docker: a topologia, não uma rota, garante o isolamento.

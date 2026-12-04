@@ -4,7 +4,7 @@
 # O contêiner compartilha o namespace de rede do contêiner `ue` (network_mode: service:ue),
 # portanto enxerga a uesimtun0.
 
-FROM px4io/px4-sitl-gazebo:v1.18.0
+FROM px4io/px4-sitl-gazebo:v1.18.0@sha256:3b8c020d54dc23f508e90ba39566611a2606138aface2a6404991648382e1a52
 
 # iproute2: ip route add  |  jq: parse MAVLink params (diagnóstico)
 RUN apt-get update -qq && apt-get install -y --no-install-recommends \

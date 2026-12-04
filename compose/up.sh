@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # up.sh — sobe o núcleo free5GC (versões fixadas), provisiona assinantes e sobe UE + drone + GCS.
 # Requer: submódulo third_party/free5gc-compose e gtp5g carregado (host/load-modules.sh).
-# Fases: 1) núcleo + gNB; 2) NAT da UPF e provisionamento; 3) ue, drone, gcs.
+# Fases: 1) núcleo + gNB; 2) provisionamento; 3) ue, drone, gcs.
 # (o assinante precisa existir antes de o UE se registrar)
 #
 # Uso: ./compose/up.sh
@@ -15,18 +15,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 lsmod | grep '^gtp5g' >/dev/null || { echo "gtp5g não carregado: rode host/load-modules.sh antes"; exit 1; }
 mkdir -p "$C2_ROOT/results"
 
-# Fase 1: núcleo + gNB (sem ue/drone/gcs)
-CORE_SERVICES=$(dc config --services | grep -v -x -E 'ue|drone|gcs')
+# Fase 1: núcleo + gNB. Lista EXPLÍCITA: n3iwf, tngf, n3iwue (acesso não-3GPP) e nef
+# não participam do experimento e só gastariam CPU durante as medições.
+CORE_SERVICES="db free5gc-nrf free5gc-udr free5gc-udm free5gc-ausf free5gc-nssf free5gc-pcf free5gc-chf free5gc-amf free5gc-smf free5gc-upf free5gc-webui ueransim"
 # shellcheck disable=SC2086
 dc up -d $CORE_SERVICES
 
-# Fase 2: NAT e assinantes
-# Sem NAT entre o pool dos UEs e a rede N6 (dn): a GCS enxerga o IP real do drone.
-# (a UPF perde a regra a cada recriação; por isso fica aqui, idempotente)
-for i in $(seq 1 30); do docker exec upf iptables -t nat -L POSTROUTING >/dev/null 2>&1 && break; sleep 1; done
-docker exec upf iptables -t nat -C POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT 2>/dev/null \
-  || docker exec upf iptables -t nat -I POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT
-
+# Fase 2: assinantes. (A isenção de NAT pool->dn está no comando da UPF, no override.)
 if [ "${FREE5GC_SKIP_PROVISION:-0}" != "1" ]; then
   echo "Provisionando assinantes..."
   "$C2_ROOT/compose/provision-subscribers.sh" --wait

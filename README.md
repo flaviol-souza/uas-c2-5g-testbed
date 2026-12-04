@@ -131,22 +131,25 @@ docker exec -d drone python3 /tools/c2probe.py server
 # client, on the GCS: 25 Hz, 100-byte packets, 200 s, per-packet CSV
 docker exec gcs python3 /tools/c2probe.py client \
     --dst 10.61.0.1 --rate 25 --size 100 --duration 200 \
-    --out /results/baseline_100B_25Hz.csv
+    --out /results/m2_baseline_2026-12-04/baseline_100B_25Hz.csv
 ```
 
 - Packet sizes follow 3GPP TS 22.125: about 100 B (steer to waypoints) and 24 B (direct stick, the minimum).
 - It reports RTT and the one-way delays (GCS→drone, drone→GCS) with p50, p99, p99.9 and max, plus loss.
-- One-way delays are valid because every container reads the host's `CLOCK_REALTIME`. The whole testbed uses this single time base.
+- Timestamps use `CLOCK_MONOTONIC`, which is one clock for all containers (they share the kernel), so one-way delays are valid. It is immune to NTP steps and is not comparable to wall-clock time.
+- **The probe checks itself.** At the end it prints the send rate it actually achieved and exits with code 3 if that rate is more than 5% off the requested one. A measurement that exits non-zero is invalid.
+- **Calibrate the instrument** before trusting tail values: run server and client in the same namespace over loopback (`--dst 127.0.0.1`). That measures the noise of Python and host scheduling alone.
 - Use the pool IP the UE actually received (`docker exec ue ip -4 -br a`). It is not fixed.
 
-Baseline of the current topology (no tc, no load, PX4 + Gazebo running, 5000 samples, 0 loss):
+Baseline of the current topology (no tc, no background load, PX4 + Gazebo running; 25 Hz for 200 s = 5000 samples per run; achieved rate 25.000 Hz; 0 loss; 2026-12-04):
 
-| Packet | RTT p50 | RTT p99 | RTT p99.9 |
-|---|---|---|---|
-| 100 B | 0.283 ms | 1.070 ms | 3.138 ms |
-| 24 B | 0.259 ms | 0.878 ms | 2.645 ms |
+| Packet | RTT p50 | RTT p99 | RTT p99.9 | RTT max | GCS→drone p99 | drone→GCS p99 |
+|---|---|---|---|---|---|---|
+| 100 B | 0.376 ms | 0.941 ms | 2.073 ms | 4.905 ms | 0.573 ms | 0.401 ms |
+| 24 B | 0.340 ms | 1.041 ms | 2.972 ms | 8.753 ms | 0.531 ms | 0.388 ms |
+| *loopback, no 5G (instrument noise)* | *0.068 ms* | *0.122 ms* | *0.251 ms* | *2.117 ms* | | |
 
-Gazebo real-time factor stayed close to 1.0 during the measurement. Details and context are in `logbook.md`.
+p99.9 over 5000 samples rests on 5 points; use 30 000 samples or more before quoting it. The Gazebo real-time factor, sampled every 10 s during the three runs, stayed between 0.988 and 1.008. Raw data and SHA-256 sums are listed in `logbook.md`. An earlier baseline was measured in a burst, not at 25 Hz; see the correction in the logbook.
 
 ## Adding a drone
 

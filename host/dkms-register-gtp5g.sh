@@ -24,13 +24,17 @@ KREL="$(uname -r)"
 STAGE="${DKMS_STAGE:-${TMPDIR:-/tmp}/gtp5g-dkms-$$}"
 
 command -v docker >/dev/null || { echo "docker não encontrado"; exit 1; }
+# shellcheck source=common.sh
+source "$REPO_DIR/host/common.sh"
+ensure_host_tools_image
 
 mkdir -p "$STAGE"
 git clone --branch "$GTP5G_VERSION" --depth 1 https://github.com/free5gc/gtp5g.git "$STAGE/gtp5g-0.9.5"
 ACTUAL_COMMIT="$(git -C "$STAGE/gtp5g-0.9.5" rev-parse HEAD)"
 if [ "$ACTUAL_COMMIT" != "$GTP5G_COMMIT" ]; then
-  echo "AVISO: commit da tag mudou (esperado $GTP5G_COMMIT, obtido $ACTUAL_COMMIT)."
-  echo "Atualize GTP5G_COMMIT neste script, o VERSIONS.md e o logbook."
+  echo "ERRO: commit da tag mudou (esperado $GTP5G_COMMIT, obtido $ACTUAL_COMMIT)."
+  echo "Investigue; se for legítimo, atualize GTP5G_COMMIT neste script, o VERSIONS.md e o logbook."
+  rm -rf "$STAGE"; exit 1
 fi
 cp "$REPO_DIR/host/dkms.conf" "$STAGE/gtp5g-0.9.5/dkms.conf"
 
@@ -39,10 +43,8 @@ docker run --rm --privileged \
   -v /usr/src:/usr/src \
   -v /var/lib/dkms:/var/lib/dkms \
   -v /lib/modules:/lib/modules \
-  ubuntu:22.04 bash -c "
+  "$HOST_TOOLS_IMAGE" bash -c "
     set -e
-    apt-get update -qq >/dev/null
-    apt-get install -y -qq dkms gcc-12 kmod >/dev/null 2>&1
     rm -rf /usr/src/gtp5g-0.9.5
     cp -a /staging /usr/src/gtp5g-0.9.5
     # remove a cópia manual da Etapa 0 para não haver módulo duplicado

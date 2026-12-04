@@ -16,18 +16,20 @@ GTP5G_KO="/lib/modules/$KREL/updates/dkms/gtp5g.ko"
 
 command -v docker >/dev/null || { echo "ERRO: docker não encontrado."; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERRO: sem acesso ao daemon Docker."; exit 1; }
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+ensure_host_tools_image
 
 # --- SCTP (módulo in-tree; sempre existe para o kernel em uso) ---
-if lsmod | grep -q '^sctp'; then
+if lsmod | grep '^sctp' >/dev/null; then
   echo "sctp: já carregado"
 else
-  docker run --rm --privileged -v /lib/modules:/lib/modules ubuntu:22.04 \
-    bash -c "apt-get update -qq >/dev/null && apt-get install -y -qq kmod >/dev/null 2>&1 && modprobe sctp"
+  docker run --rm --privileged -v /lib/modules:/lib/modules "$HOST_TOOLS_IMAGE" modprobe sctp
   echo "sctp: $(lsmod | grep '^sctp' | awk '{print $1, $2}')"
 fi
 
 # --- gtp5g ---
-if lsmod | grep -q '^gtp5g'; then
+if lsmod | grep '^gtp5g' >/dev/null; then
   echo "gtp5g: já carregado"
   exit 0
 fi
@@ -51,8 +53,7 @@ if [ "${VERMAGIC%% *}" != "$KREL" ]; then
   exit 1
 fi
 
-docker run --rm --privileged -v /lib/modules:/lib/modules ubuntu:22.04 \
-  bash -c "apt-get update -qq >/dev/null && apt-get install -y -qq kmod >/dev/null 2>&1 && modprobe gtp5g"
+docker run --rm --privileged -v /lib/modules:/lib/modules "$HOST_TOOLS_IMAGE" modprobe gtp5g
 
 echo "gtp5g: $(lsmod | grep '^gtp5g' | awk '{print $1, $2}')"
 echo "OK: SCTP e gtp5g carregados no kernel $KREL (módulo DKMS, vermagic $VERMAGIC)."

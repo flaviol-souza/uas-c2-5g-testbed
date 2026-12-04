@@ -220,7 +220,7 @@ A QoS da tese será pedida por sessão, então o C2 fica sempre na SD 112233. (M
 
 **4. Definição do KPI (nível de implementação).** O KPI é o atraso do C2 **na camada de aplicação**, medido por `tools/c2probe.py`: eco UDP GCS ↔ drone a taxa fixa, pacote de 24 B ("direct stick") ou ~100 B ("steer to waypoints", TS 22.125), cabeçalho com seq + t_send + t_srv_rx + tempo de processamento. Todos os relógios são o CLOCK_REALTIME do host (contêineres compartilham o kernel), então RTT e atrasos de ida (GCS→drone) e volta (drone→GCS) são válidos separadamente. CSV por pacote em `results/` (fora do git). O ICMP fica só como piso de rede. **Pendente:** verificação cruzada com MAVLink TIMESYNC (GCS ↔ PX4) para mostrar que a sonda e o C2 real andam juntos.
 
-**5. Linha de base M2 com o drone ligado** (sem tc, sem carga; PX4+Gazebo rodando; load avg 3,1; 12 vCPU; 5000 amostras, 25 Hz, 200 s, 0 perdas; dados: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
+**5. ~~Linha de base M2 com o drone ligado~~ — INVÁLIDA (rajada de <2 s, não 25 Hz; ver correção abaixo, entrada "Defeito crítico na sonda")** (sem tc, sem carga; PX4+Gazebo rodando; load avg 3,1; 12 vCPU; 5000 amostras, 25 Hz, 200 s, 0 perdas; dados: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
 
 | Tamanho | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
 |---|---|---|---|---|---|---|
@@ -229,7 +229,7 @@ A QoS da tese será pedida por sessão, então o C2 fica sempre na SD 112233. (M
 
 Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologia de rede única e com o host ocioso; não é comparável 1:1. A cauda (p99.9 ≈ 2,6–3,1 ms) vem do agendamento do host sob carga do Gazebo; é o piso de ruído para os experimentos.
 
-**6. Fator de tempo real do Gazebo** (gz /stats, amostras a cada 60 s durante a medição): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
+**6. Fator de tempo real do Gazebo** (CORREÇÃO: estas amostras NÃO foram feitas durante a medição, que durou <2 s; foram colhidas em outra janela. Valores válidos na entrada abaixo) (gz /stats, amostras a cada 60 s): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
 
 **7. Higiene.** `logging max-size 10m / max-file 3` em todos os serviços (override). `down.sh [--volumes]` remove contêineres e redes (volume só com a flag). Resta a rede `free5gc-compose_privnet` criada antes do override: foi reaproveitada; um `down` completo a remove.
 
@@ -243,3 +243,46 @@ Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologi
 - **Caminhos:** removidos os caminhos absolutos (`$HOME/workspace/ita/...`) de `up.sh`, `down.sh` e `check.sh`; tudo é relativo à raiz do repositório (`compose/env.sh`).
 - **Teste:** `git clone --recurse-submodules` numa pasta temporária, `compose/up.sh` com volume do MongoDB apagado, smoke test (heartbeat, posição, arm aceito) e `compose/check.sh`: TUDO OK; `down.sh` salvou 183 450 linhas de log e não deixou contêineres.
 - **Lição de processo:** antes de qualquer `git init`, rodar `git rev-parse --show-toplevel` para ver se já está dentro de um repositório.
+
+## 2026-12-04 (revisão) — Defeito crítico na sonda: a linha de base do M2 foi medida em rajada
+**Correção de registro.** As entradas "5. Linha de base M2" e "6. Fator de tempo real" acima, e as tabelas do README, afirmavam "5000 amostras, 25 Hz, 200 s". Isso era falso. Os CSVs mostram 5000 envios em **1,71 s** (100 B) e **1,50 s** (24 B), com intervalo entre envios de **0,29 ms** (deveria ser 40 ms). Os valores antigos (p50 0,283/0,259 ms; p99.9 3,138/2,645 ms) medem uma rajada a ~3 kHz e **não são a linha de base**. Também não é verdade que o fator de tempo real foi amostrado "durante a medição".
+
+**Causa.** Em `drain()`, o `select` retornava assim que a resposta chegava e a função saía sem esperar o horário do próximo envio: a sonda enviava o pacote seguinte logo após cada resposta (laço pergunta-resposta, não taxa fixa).
+
+**Correção do instrumento (`tools/c2probe.py`):**
+1. `drain_until(prazo)` só retorna depois do prazo, lendo tudo o que chegar no meio-tempo; os envios seguem uma grade fixa `t0 + i/taxa`.
+2. Relógio `CLOCK_MONOTONIC` (`time.monotonic_ns`) no lugar de `time.time_ns`: sem saltos do NTP; continua um só para todos os contêineres.
+3. **Auto-verificação:** ao fim, imprime duração, taxa obtida, intervalo p50/p99 e atraso do agendamento, e sai com código 3 se a taxa desviar >5% da pedida. Testado: loopback a 25 Hz dá 25,000 Hz (rc 0); com tolerância impossível dá rc 3.
+
+**Nova linha de base** (2026-12-04 09:36–09:56 -03; sem tc, sem carga de fundo; PX4 + Gazebo ligados; load avg 2,3; 5000 amostras por execução; taxa obtida 25,000 Hz; duração 199,96 s; 0 perdas; `results/m2_baseline_2026-12-04/`):
+
+| Pacote | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
+|---|---|---|---|---|---|---|
+| 100 B | 0,376 ms | 0,941 | 2,073 | 4,905 | 0,573 | 0,401 |
+| 24 B | 0,340 ms | 1,041 | 2,972 | 8,753 | 0,531 | 0,388 |
+| loopback (ruído do instrumento, sem 5G) | 0,068 ms | 0,122 | 0,251 | 2,117 | 0,065 | 0,049 |
+
+- O ruído da sonda (loopback) é pequeno frente ao testbed (p99 0,12 ms contra 0,94–1,04 ms), mas o `max` do loopback (2,1 ms) mostra que picos isolados de 1–2 ms podem vir do host, não da 5G. Atraso do agendamento dos envios: p99 0,11–0,16 ms.
+- Com 5000 amostras, o p99.9 repousa em 5 pontos: não citar sem uma execução de ≥30 000 amostras.
+- **Fator de tempo real** do Gazebo, 60 amostras a cada 10 s durante as 3 execuções: min 0,988, p50 1,000, max 1,008; nenhuma abaixo de 0,95.
+- O ping da Etapa 1 (0,687 ms) e esta medição usam métodos diferentes e não são comparáveis.
+
+**Dados e integridade.** Os CSVs inválidos foram mantidos em `results/INVALIDO_rajada_2026-12-04/` como evidência. SHA-256 (lista completa em `results/SHA256SUMS`):
+
+```
+bad752f875b487218c21868fd591f2dc51e44d56143af9694f37b552dd273ee0  m2_baseline_2026-12-04/baseline_100B_25Hz.csv
+389478784d7e796af854557a7ad72189e5d132ddca81c6f1ecd10b3224a5cc2f  m2_baseline_2026-12-04/baseline_24B_25Hz.csv
+89cf0a59140eaa344a5f9ac688b1b4924d66da35b27368053f07169ed9f3a51d  m2_baseline_2026-12-04/calib_loopback_100B_25Hz.csv
+```
+**Pendente:** definir onde os dados brutos ficam guardados (release de dados ou repositório de dados). O `compose/baseline_rtt_etapa1.txt` está no git e estes não: inconsistência a resolver.
+
+**Lição de processo:** todo instrumento verifica a si mesmo (taxa obtida, perdas, duração) e é calibrado antes de gerar um número que vai para a tese; e o logbook só afirma o que o dado mostra (duração real do CSV, não a pedida).
+
+**Outras correções da mesma revisão (itens "importantes" e "menores"):**
+- WebConsole (5000, 2121, 2122) publicado só em `127.0.0.1` (`ports: !override` no override).
+- `up.sh` sobe uma lista explícita de serviços; `n3iwf`, `tngf`, `n3iwue` e `nef` não sobem mais. `check.sh` exige os 16 contêineres esperados (rodando, 0 restarts) e as 2 sessões PDU.
+- Isenção de NAT pool→dn movida para o comando da própria UPF (sobrevive a restart).
+- Digests: `FROM px4io/px4-sitl-gazebo:v1.18.0@sha256:3b8c02…`, `FROM python:3.12-slim@sha256:5b5fe8…`, `mavsdk==3.17.4`. Scripts do host usam a imagem local `c2-host-tools:1` (`host/Dockerfile`, base `ubuntu:22.04@sha256:1ec65b…`, construída uma vez; depois funcionam sem rede). `dkms-register-gtp5g.sh` agora ABORTA se o commit da tag do gtp5g mudar. Pacotes `apt` dentro das imagens ainda não têm versão fixada (lacuna conhecida).
+- `provision-subscribers.sh`: o contador de falhas funciona sob `set -e`; só 404 significa "ainda não existe".
+- `load-modules.sh`: `lsmod | grep -q` trocado; `uecfg.yaml` sem `127.0.0.1` e sem `default-nssai`.
+- ShellCheck (`-S warning`) limpo e em GitHub Action (`.github/workflows/shellcheck.yml`).
