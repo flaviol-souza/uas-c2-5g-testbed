@@ -1,0 +1,9 @@
+date=2026-12-04T12:20:51-03:00
+thermal_thermal_zone0_acpitz_mC=73000
+thermal_thermal_zone1_acpitz_mC=73000
+thermal_thermal_zone2_pch_cometlake_mC=69000
+thermal_thermal_zone3_iwlwifi_1_mC=56000
+thermal_thermal_zone4_x86_pkg_temp_mC=75000
+cpu_cur_freq_kHz mean=4200087 max=4200931 cpus=12
+ac_power=online
+fator_de_tempo_real=real_time_factor: 0.996921506388273

@@ -1,0 +1,12 @@
+pontos fora do padrão (RTT > mediana do degrau + 1.0 ms): 31; não explicados: 1
+    27  heartbeat do UE
+     3  RRC
+     1  não explicado (ida, sem fila na ran; candidato: evento do host)
+detalhe (todos os não explicados e até 3 de cada outra classe):
+  seq=  183 t=  7.217s R=1000k RTT=4.86 (mediana 3.61) ida+1.12 volta+0.15 -> não explicado (ida, sem fila na ran; candidato: evento do host)  
+  seq=  814 t= 32.457s R=100k RTT=37.18 (mediana 31.98) ida+-0.01 volta+5.26 -> heartbeat do UE  volta: à frente ['heartbeat']
+  seq=  840 t= 33.497s R=100k RTT=37.41 (mediana 31.98) ida+0.34 volta+5.13 -> heartbeat do UE  volta: à frente ['heartbeat']
+  seq=  866 t= 34.537s R=100k RTT=37.02 (mediana 31.98) ida+-0.10 volta+5.19 -> heartbeat do UE  volta: à frente ['heartbeat']
+  seq=  932 t= 37.177s R=100k RTT=36.16 (mediana 31.98) ida+4.01 volta+0.21 -> RRC  ida: à frente ['rrc'] (156 B = até 12.48 ms)
+  seq= 1182 t= 47.177s R=100k RTT=36.77 (mediana 31.98) ida+4.89 volta+-0.05 -> RRC  ida: à frente ['rrc'] (156 B = até 12.48 ms)
+  seq= 1432 t= 57.178s R=100k RTT=37.41 (mediana 31.98) ida+5.54 volta+-0.06 -> RRC  ida: à frente ['rrc'] (156 B = até 12.48 ms)

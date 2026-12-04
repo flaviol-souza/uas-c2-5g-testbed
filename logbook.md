@@ -368,3 +368,43 @@ Tolerância combinada ±10%: os três degraus passam. A captura da ran confirma 
 
 **M3 pronto** pelos critérios: o RTT acompanha o trace onde ele manda, dentro de ±10%; nenhum RLF; metadados com modo de energia, alimentação, temperatura, taxa de atualização obtida e tamanho da fila. **Limitações:** uma célula só, sem carga, uma execução; o H0 (troca de filtro entre classes com descarte em T_HO) não foi implementado; a telemetria do PX4 foi desligada, e no M4 ela precisa entrar como carga.
 Complemento do M3: temperatura do pacote da CPU 85 °C no início e 76 °C no fim, frequência média 4,08 → 4,20 GHz (sem sinal de limitação térmica); fator de tempo real do Gazebo 1,0008 no fim. Pacote para a release: `7bb69201021ebe56abfbaf7b4e9a857a87fac0363cba3d3b1656fdb71ec01706  data-m3-step.tar.gz`.
+
+## 2026-12-04 — M3: pontos fora do padrão, transitório e 5 repetições
+**Regra:** nenhum ponto fora do padrão fica sem explicação ou sem a marca "não explicado". `tools/m3-outliers.py` classifica, em toda execução, cada amostra com RTT > mediana do degrau + 1,0 ms, usando a captura da ran (`ran_frames.tsv`). Na eth0 do gNB, o quadro gNB→UE é registrado ao sair do qdisc e o quadro UE→gNB ao chegar (antes do ifb). A sonda é casada pelo número de sequência dentro do payload RLS.
+
+**1. Os ~48 ms da primeira execução (seq 973, 1223, 1473; t = 38,8 / 48,8 / 58,8 s): explicados.** Hipótese confirmada: dois quadros de controle seguidos. A cada 10 s o gNB envia o broadcast de informação de sistema, MIB (quadro de 71 B) e SIB1 (156 B), como RRC (`pduType = 1`). Código: UERANSIM `src/gnb/rrc/task.cpp:19` (`TIMER_PERIOD_SI_BROADCAST = 10'000`) e `src/gnb/rrc/broadcast.cpp:115-116`. Na captura, a pergunta da sonda sai da fila 15,7 ms depois do SIB1, que sai 12,5 ms depois do MIB: até 5,68 + 12,48 = 18,16 ms de fila à frente, contra +15,5 / +16,5 / +17,5 ms medidos na ida. O excesso cresce ~1 ms a cada 10 s porque o timer do gNB deriva ~1 ms por período em relação à grade da sonda. Hipóteses descartadas: atualização do tc (as únicas mudanças foram em 30,0 s e 60,0 s) e evento do host (a fila à frente aparece na captura). A colisão da SI com a sonda depende da fase entre o timer do gNB e a grade da sonda, fixa dentro de uma execução. Na primeira execução as 3 SI do degrau baixo colidiram; nas repetições 1 a 4, nenhuma; na 5, as 3 colidiram parcialmente (só o SIB1 à frente, +4,0 a +5,5 ms, classe "RRC").
+
+**Banda de ~37 ms: mecanismo.** Em cada execução, 27 amostras do degrau de 100 kb/s (≈1 por segundo) esperam atrás de um heartbeat do UE (quadro de 67 B, 5,36 ms). Quase todo heartbeat (27 de ~28) colide, por causa do laço do UE: em `src/ue/rls/udp_task.cpp` (`onLoop`), o heartbeat sai quando o laço acorda, e o laço acorda ao receber um pacote, como a pergunta da sonda. O heartbeat sai logo antes da resposta. Isso é inferência a partir do código e da captura (o heartbeat chega ao gNB pouco antes da resposta).
+
+**Consequência para o M5:** 27 de 700 amostras (3,9%) > 1%, então **o p99 do degrau de 100 kb/s (37,1 ms) é o heartbeat do RLS**, e não a fila de dados. Heartbeat RLS e MIB/SIB1 na fila dos dados são artefatos do UERANSIM. Decisão (sua, nesta data): separar o controle do RLS numa classe de prioridade estrita. Ver entrada seguinte.
+
+**2. Transitório (`m3-analyze.py`):** T90 = tempo entre a mudança do trace e o primeiro envio da sonda a partir do qual 3 amostras seguidas passam de old + 0,9 (new − old). Também registra o atraso de aplicação do tc. Sem carga, T90 é igual ao atraso até a primeira amostra (fase da sonda, resolução 40 ms): a fila não enche, e o transitório da rede fica abaixo da resolução. Com carga (M4), a mesma medida mostra o enchimento da fila.
+
+**3. Repetições** (`tools/m3-repeat.sh`; 5 sessões = `down --purge` + `up` + teste; mesmo boot `bb321115`, gravado em `session.txt`; boots diferentes ficam para você, porque não reinicio o host; na tomada; 0 perdas e nenhuma falha de enlace de rádio nas 5). Agregação por `tools/m3-aggregate.py` (`data/manifests/m3_rep_2026-12-04_aggregate.md`):
+
+| Degrau | previsto | adicionado: média ± dp (n = 5) | erro: média ± dp | mín. / máx. |
+|---|---|---|---|---|
+| 1 Mb/s (0–30 s) | 3,136 ms | 3,122 ± 0,019 ms | −0,43% ± 0,60 | −1,4% / +0,1% |
+| 100 kb/s (30–60 s) | 31,360 ms | 31,438 ± 0,048 ms | +0,25% ± 0,15 | +0,1% / +0,5% |
+| 1 Mb/s (60–90 s) | 3,136 ms | 3,124 ± 0,018 ms | −0,39% ± 0,58 | −1,3% / +0,3% |
+
+Por execução (erro dos 3 degraus): rep 1 +0,1 / +0,3 / +0,3%; rep 2 −1,4 / +0,1 / −1,3%; rep 3 −0,2 / +0,2 / −0,3%; rep 4 −0,5 / +0,2 / −0,3%; rep 5 −0,1 / +0,5 / −0,4%. Referência a 100 Mb/s: 0,436 a 0,480 ms. T90: 19,0 ± 5,1 ms (14,2 a 27,7), sempre igual à primeira amostra. Aplicação do tc: média 2,67 / 2,80 ms, máx. 3,45 ms. O erro de −0,4% no degrau de 1 Mb/s vale ~13 µs, abaixo do ruído da sonda.
+
+**Pontos fora do padrão nas 5 execuções: 157.** 135 heartbeat do UE; 3 RRC (SIB1, rep 5); 1 heartbeat ack (rep 1); 3 lado do UE/drone (resposta chegou ao gNB 0,6 a 3,3 ms atrasada); **15 não explicados** (12 na ida, 3 na volta; excesso de 0,9 a 4,1 ms; nenhum quadro RLS à frente na ran). Nos não explicados da ida, o atraso acontece antes de o quadro sair do gNB (GCS, UPF ou processo do gNB). **Pista:** 5 dos 15 não explicados, mais 2 "lado do UE/drone", caem entre 24,4 e 26,5 s do trace nas reps 2, 3 e 4. Isso dá ~60 s após o boot do PX4, porque o `m3-repeat.sh` usa tempos fixos. Candidato: evento periódico do host ou do PX4/Gazebo. Próxima rodada: `pidstat` durante o trace e o log do PX4 nessa janela.
+
+**Comparação agregador × tabela feita à mão (antes do commit, como pedido):** médias e desvios iguais a menos de 0,01 ponto percentual (eu tinha usado os erros por execução já arredondados a 0,1%). **Duas diferenças, ambas erros meus na contagem à mão:** (1) não explicados por direção: escrevi 11 ida / 4 volta; o correto é **12 ida / 3 volta** (ida 2+3+3+3+1, volta 1+0+2+0+0); (2) o grupo de 24–26 s: escrevi "6 dos 15 não explicados"; o correto é **5 não explicados + 2 "lado do UE/drone"**. Os valores corretos estão acima. Os valores errados só apareceram numa mensagem do chat, nunca neste logbook.
+
+**Defeito de ferramenta corrigido:** na primeira tentativa da rep 1, a captura saiu vazia (24 B), porque o `m3-step.sh` usava `-i eth0` fixo. Numa sessão nova do compose, a `eth0` do gNB pode ser a privnet. Agora a interface é detectada pelo IP da ran (`gnb_ran_if` nos metadados), e uma captura vazia invalida a execução. Os degraus dessa tentativa (−0,2 / +0,0 / −0,3%) ficam em `results/DESCARTADA_m3_rep_2026-12-04_1_pcap_interface_errada/` e não entram na tabela.
+
+**Primeira execução (`m3_step_2026-12-04`) reanalisada** com as ferramentas novas: 31 pontos fora do padrão (26 heartbeat do UE, 3 SI broadcast, 1 lado do UE/drone, 1 não explicado). Os arquivos novos dessa execução (`ran_frames.tsv`, `analysis.json`, `outliers.*`) não estão no pacote `data-m3-step.tar.gz`, que fica como foi publicado, com o hash registrado acima.
+
+**Planejamento experimental (lição desta rodada e da medida de energia):** a variação entre execuções (~0,1 ms no p50) é maior que vários efeitos a medir. Toda comparação entre condições usa repetições (3 a 5 por condição) intercaladas no mesmo boot (A, B, A, B, …), não todas as de A seguidas de todas as de B. O `perf-ab.sh` e o futuro orquestrador seguem essa regra.
+
+Pacotes das repetições para a release:
+```
+c807548054cc53334b21f070a0fcf83a7e015003e0a73ea5879e8a37b0cfd712  data-m3-rep-1.tar.gz
+63a531b701b19e4a8bfd1722232803fb2e29f55f4423a9de9041d225759a004d  data-m3-rep-2.tar.gz
+b1b616d72d1c772aebd5f05452c487ea4a5b8e64251e62f0a8b220bd247dfd50  data-m3-rep-3.tar.gz
+ba1907e88f7fd4f9433cea910e9f987f89ddd2e434cf084ac9721dbb838e6758  data-m3-rep-4.tar.gz
+d2d9fe81a551f4936da8981671b0ab06b0844a1738653cc81e5d5ff161a308ee  data-m3-rep-5.tar.gz
+```

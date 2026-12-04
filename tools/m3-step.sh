@@ -26,6 +26,10 @@ C2_IF=$(docker exec ue ip -4 -o addr show | awk '$2 ~ /^uesimtun/ && index($4,"1
 DRONE_IP=$(docker exec ue ip -4 -o addr show "$C2_IF" | awk '{print $4}' | cut -d/ -f1)
 UE_RAN_IP=$(docker exec ue ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1)
 [ -n "$DRONE_IP" ] && [ -n "$UE_RAN_IP" ] || { echo "sessão do C2 ou IP da ran não encontrados"; exit 1; }
+# Interface do gNB na ran, pelo IP (a ordem eth0/eth1 muda entre sessões do compose)
+GNB_RAN_IF=$(docker exec ueransim ip -4 -o addr show | awk 'index($4,"10.100.202.")==1 {print $2; exit}')
+[ -n "$GNB_RAN_IF" ] || { echo "interface do gNB na ran não encontrada"; exit 1; }
+echo "gnb_ran_if=$GNB_RAN_IF" >> "$OUT/meta.txt"
 
 # ao final: tira o tc e reinicia o drone (o teste parou o link MAVLink da GCS)
 cleanup() {
@@ -43,7 +47,7 @@ docker exec drone pgrep -f "c2probe.py server" >/dev/null || docker exec -d dron
 # Sem carga: para o fluxo MAVLink do GCS (≈ 593 kb/s no uplink); o servidor da sonda continua.
 docker exec drone /opt/px4-gazebo/bin/px4-mavlink stop -u 18570 >/dev/null 2>&1 || true
 sleep 2
-echo "uplink residual na ran (deve ser só RLS e a sonda): $(docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 5 tcpdump -ni eth0 -q 'not (udp port 4997)' 2>&1 | grep -c 'IP ' || true) pacotes não-RLS em 5 s" | tee "$OUT/ran_nonrls.txt"
+echo "uplink residual na ran (deve ser só RLS e a sonda): $(docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 5 tcpdump -ni "$GNB_RAN_IF" -q 'ip and not (udp port 4997)' 2>&1 | grep -c 'IP ' || true) pacotes não-RLS em 5 s" | tee "$OUT/ran_nonrls.txt"
 
 RLF_BEFORE=$(rlf_count)
 
@@ -55,7 +59,7 @@ probe --duration 20 --out "$GRES/probe_ref.csv" > "$OUT/probe_ref.txt" 2>&1
 echo "== trace $TRACE ($TRACE_S s) com captura da ran"
 cell setup --ue-ip "$UE_RAN_IP" --rate-down 1000000 --rate-up 1000000 --queue-limit "$QLIM" | tail -1
 docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN -v "$OUT":/out --entrypoint timeout \
-  "$CAP_IMG" $((TRACE_S + 20)) tcpdump -i eth0 -s 0 -w /out/ran_rls.pcap 'udp port 4997' >/dev/null 2>&1 &
+  "$CAP_IMG" $((TRACE_S + 20)) tcpdump -i "$GNB_RAN_IF" -s 0 -w /out/ran_rls.pcap 'udp port 4997' >/dev/null 2>&1 &
 CAP=$!
 sleep 1
 docker exec cell python3 /tools/cellctl.py run --trace "/tools/traces/$TRACE" --duration "$TRACE_S" --dt 0.1 \
@@ -76,25 +80,14 @@ echo "rlf_linhas_antes=$RLF_BEFORE rlf_linhas_depois=$RLF_AFTER" | tee "$OUT/rlf
 
 cat "$OUT/cell_run.txt" "$OUT/probe.txt" | grep -E "^(CONTROLADOR|ENVIO|enviados|RTT)"
 
-# Tipos de mensagem RLS por direção (confere a hipótese "sem ack de PDU")
+# Quadros da ran (época, origem, tamanho, payload RLS): base da explicação dos pontos fora do padrão
 docker run --rm -v "$OUT":/out --entrypoint sh "$CAP_IMG" -c \
-  "tshark -r /out/ran_rls.pcap -T fields -e ip.src -e udp.payload 2>/dev/null" > "$OUT/ran_rls_raw.txt" || true
-python3 - "$OUT" <<'EOF' | tee "$OUT/rls_types.txt"
-import collections, sys
-out = sys.argv[1]
-cnt = collections.Counter()
-for line in open(out + "/ran_rls_raw.txt"):
-    p = line.rstrip("\n").split("\t")
-    if len(p) < 2 or not p[1]:
-        continue
-    b = bytes.fromhex(p[1].replace(":", ""))
-    cnt[(p[0], b[4], len(b))] += 1
-print("origem  tipo_RLS  bytes_udp  pacotes  (UE = 10.100.202.x do ue; o outro é o gNB)")
-for (src, t, n), v in sorted(cnt.items(), key=lambda x: -x[1])[:10]:
-    print(f"{src:14s} {t:3d} {n:6d} {v:7d}")
-EOF
-rm -f "$OUT/ran_rls_raw.txt"
+  "tshark -r /out/ran_rls.pcap -T fields -e frame.time_epoch -e ip.src -e frame.len -e udp.payload 2>/dev/null" \
+  > "$OUT/ran_frames.tsv" || true
+python3 "$ROOT/tools/rls-types.py" "$OUT/ran_frames.tsv" | tee "$OUT/rls_types.txt"
+[ "$(wc -l < "$OUT/ran_frames.tsv")" -gt 100 ] || { echo "ERRO: captura da ran vazia ($GNB_RAN_IF); execução INVÁLIDA"; RC=1; }
 
-python3 "$ROOT/tools/m3-analyze.py" "$OUT" || RC=1
+python3 -W ignore "$ROOT/tools/m3-analyze.py" "$OUT" || RC=1
+python3 "$ROOT/tools/m3-outliers.py" "$OUT" || RC=1
 "$ROOT/tools/hash-results.sh" "$RUN" >/dev/null
 exit "$RC"

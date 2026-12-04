@@ -6,3 +6,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck -x -S warning compose/*.sh host/*.sh tools/*.sh images/drone/entrypoint.sh
+      - run: python3 -m py_compile tools/*.py

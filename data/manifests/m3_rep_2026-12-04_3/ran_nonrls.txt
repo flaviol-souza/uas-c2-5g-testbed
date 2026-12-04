@@ -1,0 +1,1 @@
+uplink residual na ran (deve ser só RLS e a sonda): 0 pacotes não-RLS em 5 s

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""m3-outliers.py <run_dir> — explica cada ponto fora do padrão da sonda no teste de degrau.
+
+Regra do projeto: nenhum ponto fora do padrão fica sem explicação ou sem a marca "não explicado".
+
+Entradas em <run_dir>: probe.csv, analysis.json (m3-analyze.py), cell_updates.csv e
+ran_frames.tsv (tshark do ran_rls.pcap: epoch, ip.src, frame.len, udp.payload).
+Saídas: outliers.txt, outliers.json.
+
+Ponto fora do padrão: RTT > mediana do degrau + THRESH_MS (fora da janela de guarda do degrau).
+
+Tempos do pcap (captura na eth0 do gNB, rede ran): o quadro gNB->UE é registrado DEPOIS do qdisc
+(hora em que sai da fila); o quadro UE->gNB, ANTES do ingress/ifb (hora em que chega ao gNB).
+
+Classes (a primeira que se aplica; várias podem constar):
+  SI broadcast (MIB+SIB1)  ida: a pergunta saiu da fila logo depois de 2 quadros RRC do gNB
+                           (UERANSIM src/gnb/rrc/task.cpp:19, a cada 10 s; broadcast.cpp:115-116)
+  RRC                      ida: outros quadros RRC à frente
+  heartbeat ack            ida: heartbeat ack do gNB à frente
+  heartbeat do UE          volta: heartbeat do UE chegou ao gNB pouco antes da resposta (fila no ifb)
+  lado do UE/drone         volta: a resposta chegou atrasada ao gNB (processamento no UE/drone/host)
+  atualização do tc        o controlador aplicou uma mudança a menos de 100 ms
+  não explicado (...)      nenhuma das anteriores; candidato: evento do host
+"""
+import csv
+import json
+import statistics as st
+import struct
+import sys
+from pathlib import Path
+
+THRESH_MS = 1.0
+EXCESS_MS = 0.5        # excesso mínimo numa direção para atribuir a causa a ela
+TC_WINDOW_S = 0.100
+
+
+def parse_frames(path):
+    frames = []
+    for line in open(path):
+        p = line.rstrip("\n").split("\t")
+        if len(p) < 4 or not p[3]:
+            continue
+        b = bytes.fromhex(p[3].replace(":", ""))
+        f = {"t": float(p[0]), "src": p[1], "len": int(p[2]), "type": b[4], "seq": None, "kind": f"rls{b[4]}"}
+        if b[4] == 4:
+            f["kind"] = "heartbeat"
+        elif b[4] == 5:
+            f["kind"] = "heartbeat_ack"
+        elif b[4] == 6:
+            pdutype, inner = b[13], b[26:]
+            if pdutype == 1:
+                f["kind"] = "rrc"
+            elif len(inner) >= 32 and inner[0] >> 4 == 4 and inner[9] == 17:
+                sp, dp = struct.unpack("!HH", inner[20:24])
+                if 14999 in (sp, dp):
+                    f["kind"] = "probe"
+                    f["seq"] = struct.unpack("!I", inner[28:32])[0]
+                else:
+                    f["kind"] = f"udp:{dp}"
+            else:
+                f["kind"] = "data"
+        frames.append(f)
+    return frames
+
+
+def main(run):
+    run = Path(run)
+    an = json.loads((run / "analysis.json").read_text())
+    t0 = an["t0_monotonic_ns"]
+    steps = an["steps"]
+    frames = parse_frames(run / "ran_frames.tsv")
+    ue_ip = next(f["src"] for f in frames if f["kind"] == "heartbeat")
+    dl = [f for f in frames if f["src"] != ue_ip]
+    ul = [f for f in frames if f["src"] == ue_ip]
+    dep = {f["seq"]: f["t"] for f in dl if f["kind"] == "probe"}
+    arr = {f["seq"]: f["t"] for f in ul if f["kind"] == "probe"}
+
+    probe = []
+    for r in csv.DictReader(open(run / "probe.csv")):
+        if r["t_recv_ns"]:
+            ts, rx, rc, pr = (int(r[k]) for k in ("t_send_ns", "t_srv_rx_ns", "t_recv_ns", "proc_ns"))
+            probe.append({"seq": int(r["seq"]), "ts": ts, "t": (ts - t0) / 1e9, "rtt": (rc - ts) / 1e6,
+                          "up": (rx - ts) / 1e6, "down": (rc - rx - pr) / 1e6})
+    # alinhamento monotônico -> época do pcap (só para a janela de ±100 ms do tc)
+    offset = min(dep[p["seq"]] - p["ts"] / 1e9 for p in probe if p["seq"] in dep)
+    applies = [(int(r["actual_ns"]) / 1e9 + offset, int(r["down_bps"]))
+               for r in csv.DictReader(open(run / "cell_updates.csv")) if r["applied"] == "1"]
+
+    results = []
+    for s in steps:
+        win = [p for p in probe if s["start"] + an["guard_s"] <= p["t"] < s["end"]]
+        gaps = [arr[p["seq"]] - dep[p["seq"]] for p in win if p["seq"] in dep and p["seq"] in arr]
+        med_gap = st.median(gaps) if gaps else 0.0
+        for p in win:
+            if p["rtt"] <= s["median"] + THRESH_MS:
+                continue
+            ex_up, ex_dn = p["up"] - s["median_up"], p["down"] - s["median_down"]
+            causes, detail = [], []
+            td, ta = dep.get(p["seq"]), arr.get(p["seq"])
+            if td is None or ta is None:
+                causes.append("não explicado (sem captura do quadro)")
+            if td is not None and ex_up > EXCESS_MS:
+                own = 196 * 8 / s["rate"]
+                ahead = [f for f in dl if td - (ex_up / 1e3 + own + 0.001) <= f["t"] < td and f["kind"] != "probe"]
+                kinds = [f["kind"] for f in ahead]
+                wait = sum(f["len"] * 8 / s["rate"] for f in ahead) * 1e3
+                if kinds.count("rrc") >= 2:
+                    causes.append("SI broadcast (MIB+SIB1)")
+                elif "rrc" in kinds:
+                    causes.append("RRC")
+                elif "heartbeat_ack" in kinds:
+                    causes.append("heartbeat ack")
+                if ahead:
+                    detail.append(f"ida: à frente {kinds} ({sum(f['len'] for f in ahead)} B = até {wait:.2f} ms)")
+            if td is not None and ta is not None and ex_dn > EXCESS_MS:
+                ue_side = (ta - td - med_gap) * 1e3
+                own = 196 * 8 / s["rate"]
+                ahead = [f for f in ul if ta - (ex_dn / 1e3 + own + 0.001) <= f["t"] < ta and f["kind"] != "probe"]
+                if ue_side > 0.5 * ex_dn:
+                    causes.append("lado do UE/drone")
+                    detail.append(f"volta: resposta chegou ao gNB +{ue_side:.2f} ms atrasada")
+                elif any(f["kind"] == "heartbeat" for f in ahead):
+                    causes.append("heartbeat do UE")
+                    detail.append(f"volta: à frente {[f['kind'] for f in ahead]}")
+            if td is not None and any(abs(t - td) < TC_WINDOW_S for t, _ in applies):
+                causes.append("atualização do tc")
+            if not causes:
+                side = "ida" if ex_up >= ex_dn else "volta"
+                causes.append(f"não explicado ({side}, sem fila na ran; candidato: evento do host)")
+            results.append({"seq": p["seq"], "t_s": round(p["t"], 3), "rate_bps": s["rate"],
+                            "rtt_ms": round(p["rtt"], 3), "step_median_ms": round(s["median"], 3),
+                            "excess_up_ms": round(ex_up, 3), "excess_down_ms": round(ex_dn, 3),
+                            "causes": causes, "detail": detail})
+
+    counts = {}
+    for r in results:
+        counts[r["causes"][0]] = counts.get(r["causes"][0], 0) + 1
+    unexplained = sum(1 for r in results if r["causes"][0].startswith("não explicado"))
+    lines = [f"pontos fora do padrão (RTT > mediana do degrau + {THRESH_MS} ms): {len(results)}; "
+             f"não explicados: {unexplained}"]
+    for k, v in sorted(counts.items(), key=lambda x: -x[1]):
+        lines.append(f"  {v:4d}  {k}")
+    lines.append("detalhe (todos os não explicados e até 3 de cada outra classe):")
+    shown = {}
+    for r in results:
+        c = r["causes"][0]
+        if c.startswith("não explicado") or shown.get(c, 0) < 3:
+            shown[c] = shown.get(c, 0) + 1
+            lines.append(f"  seq={r['seq']:5d} t={r['t_s']:7.3f}s R={r['rate_bps'] / 1e3:.0f}k RTT={r['rtt_ms']:.2f} "
+                         f"(mediana {r['step_median_ms']:.2f}) ida+{r['excess_up_ms']:.2f} volta+{r['excess_down_ms']:.2f} "
+                         f"-> {' + '.join(r['causes'])}  {'; '.join(r['detail'])}")
+    (run / "outliers.txt").write_text("\n".join(lines) + "\n")
+    (run / "outliers.json").write_text(json.dumps({"threshold_ms": THRESH_MS, "counts": counts,
+                                                   "unexplained": unexplained, "points": results}, indent=1))
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
