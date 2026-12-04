@@ -235,3 +235,11 @@ Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologi
 
 ## 2026-12-04 — down.sh simétrico ao up.sh
 `down.sh` agora salva `logs.txt` (todos os serviços, com timestamp), `ps.txt` e `images.txt` em `results/<RUN_NAME>/` antes de remover contêineres e redes (o `down` apaga os logs). O volume do MongoDB só é apagado com `--purge` (substitui `--volumes`); depois disso o `up.sh` reprovisiona. Testado: 293 585 linhas salvas, nenhum contêiner restante.
+
+## 2026-12-04 — Reorganização do repositório (raiz achatada, submódulo)
+- **Problema:** o `git init` da Etapa 0 foi feito dentro de `uas-c2-5g-testbed/` sem checar que o diretório pai já era um repositório (remoto `origin`, 1 commit). Resultado: dois repositórios aninhados e o `origin` sem os commits do projeto.
+- **Correção:** o repositório do remoto foi clonado de novo; o histórico do `c2-testbed` entrou por `git merge --allow-unrelated-histories` (os 6 commits preservados, caminhos na raiz); o conteúdo do `c2-testbed/` virou a raiz; planos em `docs/`. Backup completo do estado anterior em `uas-c2-5g-testbed.old/` (fora do repositório).
+- **Submódulo:** `third_party/free5gc-compose` fixado em v4.3.0 (`887b9a1`), `ignore = dirty` (o NRF reescreve `cert/nrf.pem` em tempo de execução). Nada é editado dentro dele: o override do repositório monta `gnbcfg.yaml` e `uecfg.yaml` por cima dos arquivos do submódulo, e `compose/env.sh` define `dc()` = `docker compose -f <base> -f <override>`.
+- **Caminhos:** removidos os caminhos absolutos (`$HOME/workspace/ita/...`) de `up.sh`, `down.sh` e `check.sh`; tudo é relativo à raiz do repositório (`compose/env.sh`).
+- **Teste:** `git clone --recurse-submodules` numa pasta temporária, `compose/up.sh` com volume do MongoDB apagado, smoke test (heartbeat, posição, arm aceito) e `compose/check.sh`: TUDO OK; `down.sh` salvou 183 450 linhas de log e não deixou contêineres.
+- **Lição de processo:** antes de qualquer `git init`, rodar `git rev-parse --show-toplevel` para ver se já está dentro de um repositório.

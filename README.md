@@ -1,4 +1,4 @@
-# c2-testbed
+# uas-c2-5g-testbed
 
 A reproducible 5G testbed for **command-and-control (C2) of BVLOS drones**, built for a PhD thesis at ITA.
 
@@ -47,14 +47,15 @@ Exact versions and commits are pinned in [`VERSIONS.md`](VERSIONS.md). Change th
 ## Repository layout
 
 ```
-c2-testbed/
+uas-c2-5g-testbed/
 ├── host/                       host preparation (kernel modules)
 │   ├── load-modules.sh         loads sctp + gtp5g; aborts if the module does not match `uname -r`
 │   ├── dkms-register-gtp5g.sh  registers gtp5g in DKMS (rebuilds on kernel updates)
 │   └── dkms.conf
 ├── compose/                    free5GC + UE + drone + GCS
-│   ├── docker-compose.override.yaml   networks, ue, drone, gcs, log limits
-│   ├── gnbcfg.yaml, uecfg.yaml        UERANSIM configuration
+│   ├── env.sh                         paths and variables shared by the scripts (relative to the repo root)
+│   ├── docker-compose.override.yaml   networks, ue, drone, gcs, log limits; layered over the submodule's compose
+│   ├── gnbcfg.yaml, uecfg.yaml        UERANSIM configuration (mounted over the submodule's files)
 │   ├── subscribers/*.json             one file per drone (subscription, slices, SM policy)
 │   ├── provision-subscribers.sh       creates subscribers through the WebUI REST API
 │   ├── up.sh  down.sh  check.sh       start, stop and test the testbed
@@ -63,20 +64,22 @@ c2-testbed/
 │   ├── drone/                  PX4 v1.18.0 SITL + Gazebo Harmonic, headless
 │   └── gcs/                    Python + MAVSDK (<4), tcpdump, iproute2
 ├── tools/c2probe.py            application-level C2 latency probe (the thesis KPI)
+├── third_party/free5gc-compose git submodule, pinned to v4.3.0 (never edited)
+├── docs/                       project plan and execution roadmap
 ├── results/                    measurement output (git-ignored)
 ├── VERSIONS.md                 pinned versions and commits
 └── logbook.md                  dated lab notebook: decisions, problems, measurements
 ```
 
-`free5gc-compose` is **not** part of this repository. Clone it next to this directory:
+`free5gc-compose` is a **git submodule** pinned to an exact commit. Clone with submodules:
 
 ```bash
-cd ..                                   # the directory that contains c2-testbed/
-git clone https://github.com/free5gc/free5gc-compose.git
-git -C free5gc-compose checkout v4.3.0
+git clone --recurse-submodules git@github.com:flaviol-souza/uas-c2-5g-testbed.git
+# or, in an existing clone:
+git submodule update --init --recursive
 ```
 
-`up.sh` copies the managed files (`docker-compose.override.yaml`, `gnbcfg.yaml`, `uecfg.yaml`) into that clone. Do not edit the copies. Set `FREE5GC_COMPOSE_DIR` if the clone is elsewhere.
+Never edit files inside `third_party/`. Our changes live in `compose/` and are layered over the submodule by `docker compose -f`. At run time the free5GC NRF rewrites `cert/nrf.pem` inside the submodule; the submodule is marked `ignore = dirty` in `.gitmodules` for that reason. To update free5GC on purpose: `git -C third_party/free5gc-compose checkout <tag>`, then commit the new pointer here and record it in `VERSIONS.md` and `logbook.md`.
 
 ## Quick start
 
@@ -180,4 +183,4 @@ Copy `compose/subscribers/drone-001.json`, then change `ueId`, `permanentKeyValu
 
 ## License
 
-Not yet defined. Third-party components keep their own licenses: free5GC (Apache-2.0), UERANSIM (GPL-3.0), PX4 (BSD-3-Clause), MAVSDK (BSD-3-Clause), gtp5g (GPL-2.0).
+MIT, see [`LICENSE`](LICENSE). Third-party components keep their own licenses (listed from memory; verify before publishing): free5GC (Apache-2.0), UERANSIM (GPL-3.0), PX4 (BSD-3-Clause), MAVSDK (BSD-3-Clause), gtp5g (GPL-2.0).

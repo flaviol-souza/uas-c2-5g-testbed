@@ -11,7 +11,7 @@ Toda mudança de versão entra aqui E no `logbook.md`. Atualizar só de propósi
 | SCTP | módulo in-tree do kernel | — | `/lib/modules/6.8.0-149-generic/kernel/net/sctp/sctp.ko` |
 | Docker Engine | 29.6.2 | — | daemon no host, acesso pelo grupo docker |
 | Docker Compose | v5.3.1 | — | plugin v2 |
-| free5GC (free5gc-compose) | v4.3.0 | 887b9a139643715190cc481df0654e84256ecbe7 | imagens `free5gc/*:v4.3.0`; gtp5g 0.9.5 é a única versão suportada pela UPF |
+| free5GC (free5gc-compose) | v4.3.0 | submódulo `third_party/free5gc-compose` (fonte da verdade: `git submodule status`) | imagens `free5gc/*:v4.3.0`; gtp5g 0.9.5 é a única versão suportada pela UPF |
 | UERANSIM (imagem do compose) | v4.3.0 | — (imagem `free5gc/ueransim:v4.3.0`) | gNB e UE em contêineres separados |
 | PX4 SITL | v1.18.0 | — | imagem `px4io/px4-sitl-gazebo:v1.18.0` (digest na seção Etapa 2 abaixo) |
 | Gazebo | Harmonic (8.15.0) | — | incluído na imagem do PX4; mundo `default`, modelo `gz_x500` |
