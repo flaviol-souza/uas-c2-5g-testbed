@@ -95,7 +95,7 @@ git -C free5gc-compose checkout v4.3.0
 docker exec gcs python3 /gcs/smoke_test.py
 
 # 5. Stop and remove containers and networks
-./compose/down.sh                       # add --volumes to also drop the MongoDB volume
+./compose/down.sh                       # saves logs to results/<run>/, then removes containers; --purge also drops the MongoDB volume
 ```
 
 `up.sh` runs in three phases, because the subscriber must exist before the UE registers:
@@ -151,7 +151,7 @@ Copy `compose/subscribers/drone-001.json`, then change `ueId`, `permanentKeyValu
 
 ## Reproducibility rules
 
-- Every manual change must become a versioned script. Check it with `down.sh --volumes`, `up.sh`, `check.sh`.
+- Every manual change must become a versioned script. Check it with `down.sh --purge`, `up.sh`, `check.sh`.
 - Latency baselines use a destination **inside** the testbed, on the data network side, with thousands of samples. Never measure against external hosts.
 - Record each experiment in `logbook.md`: date, versions, host load, command, result. Raw data goes in `results/`, outside git.
 - Do not mix 5G problems with topology problems. A new layer starts only when the previous milestone's check passes.

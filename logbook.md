@@ -232,3 +232,6 @@ Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologi
 **6. Fator de tempo real do Gazebo** (gz /stats, amostras a cada 60 s durante a medição): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
 
 **7. Higiene.** `logging max-size 10m / max-file 3` em todos os serviços (override). `down.sh [--volumes]` remove contêineres e redes (volume só com a flag). Resta a rede `free5gc-compose_privnet` criada antes do override: foi reaproveitada; um `down` completo a remove.
+
+## 2026-12-04 — down.sh simétrico ao up.sh
+`down.sh` agora salva `logs.txt` (todos os serviços, com timestamp), `ps.txt` e `images.txt` em `results/<RUN_NAME>/` antes de remover contêineres e redes (o `down` apaga os logs). O volume do MongoDB só é apagado com `--purge` (substitui `--volumes`); depois disso o `up.sh` reprovisiona. Testado: 293 585 linhas salvas, nenhum contêiner restante.
