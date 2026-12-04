@@ -1,0 +1,1 @@
+residual uplink on the ran (should be only RLS and the probe): 1 non-RLS packets in 5 s

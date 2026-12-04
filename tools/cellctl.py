@@ -2,19 +2,25 @@
 """cellctl.py — cell controller (M3): the abstract "radio" on the gNB node.
 (Uses the tc CLI: pyroute2 0.9.5 fails with ERANGE on netem rate changes; see apply().)
 
-Model: one cell = one queue class on the gNB `ran` link.
-  Downlink: HTB on the egress of the gNB interface on the `ran` network (class 1:10 = cell 1),
-            leaf `netem rate R limit N`; the UE is placed in the class by a filter (UE IP).
+Model: one cell = one queue class on the gNB `ran` link (K cells, M4a).
+  Downlink: HTB on the egress of the gNB interface on the `ran` network (class 1:<100+n> = cell n),
+            leaf `netem rate R limit N`; each UE is placed in its serving cell's class by a filter
+            on the UE IP as DESTINATION (prio 10+i, one filter per UE).
   Uplink  : the ingress of that interface is redirected (mirred) to ifb0, with the same
-            class structure (2:10) and a netem leaf.
-  HTB shares capacity between cells; the netem leaf models serialization and queueing
-  (HTB alone does not delay an isolated packet: see tools/overhead.md).
+            class structure (2:<100+n>) and a netem leaf; the ifb0 filter of each UE matches its
+            IP as SOURCE (prio 10+i).
+  Cells do not borrow from each other: every cell class has rate = ceil (1 Gb/s, never the limit),
+  so no class can take capacity from a sibling; the netem leaf models serialization and queueing
+  (HTB alone does not delay an isolated packet: see tools/overhead.md). Classes: <root>:1 (total),
+  <root>:20 (RLS control, outside every cell), <root>:30 (default), <root>:<100+n> (cell n).
+  Class numbers are hexadecimal in tc; the code uses the same string everywhere.
   Only the `ran` link is shaped; N3 (GTP-U, privnet) never is. Only RLS (UDP/4997) enters the classes:
   non-RLS traffic in the UE namespace (Gazebo, multicast) is not radio and is not shaped.
 
 Subcommands (run in the `cell` container, gNB netns):
-  setup    --ue-ip IP [--queue-limit 50] [--rate-down BPS] [--rate-up BPS]
-  run      --trace CSV --duration S [--dt 0.1] --out CSV     (trace-driven controller)
+  setup    --ue-ip IP[@CELL] (repeatable; default cell 1) [--cells K] [--queue-limit 50]
+           [--rate-down BPS] [--rate-up BPS]       (the rates apply to every cell)
+  run      --trace CSV --duration S [--dt 0.1] [--cell N] --out CSV   (trace-driven controller)
   teardown
   show
 
@@ -77,48 +83,73 @@ def control_filters(dev, parent, flow, base):
        "match", "u8", "0x01", "0xff", "at", str(RLS_PDUTYPE_AT), "flowid", flow)
 
 
-def build_tree(dev, root, bps, limit):
-    """root = HTB 'handle' (1 or 2). Classes: root:1 (total), root:10 (cell 1, data),
-    root:20 (RLS control, no netem), root:30 (default)."""
+def cell_class(n):
+    return str(100 + n)
+
+
+def cell_handle(root, n):
+    """netem handle of cell n: down (root 1) 11..19, up (root 2) 21..29 -> K <= 9."""
+    return f"{root * 10 + n}:"
+
+
+def build_tree(dev, root, bps, limit, cells):
+    """root = HTB 'handle' (1 or 2). Classes: root:1 (total), root:20 (RLS control, no netem),
+    root:30 (default), root:<100+n> (cell n, data, with a netem leaf). rate = ceil in every class."""
+    total = f"{cells}gbit"
     sh("tc", "qdisc", "replace", "dev", dev, "root", "handle", f"{root}:", "htb", "default", "30")
     sh("tc", "class", "replace", "dev", dev, "parent", f"{root}:", "classid", f"{root}:1",
-       "htb", "rate", LINK_RATE, "ceil", LINK_RATE)
-    for cid in ("10", "20", "30"):
+       "htb", "rate", total, "ceil", total)
+    for cid in ["20", "30"] + [cell_class(n) for n in range(1, cells + 1)]:
         sh("tc", "class", "replace", "dev", dev, "parent", f"{root}:1", "classid", f"{root}:{cid}",
            "htb", "rate", LINK_RATE, "ceil", LINK_RATE)
-    sh("tc", "qdisc", "replace", "dev", dev, "parent", f"{root}:10", "handle", f"{root}0:",
-       *netem_args(bps, limit))
+    for n in range(1, cells + 1):
+        sh("tc", "qdisc", "replace", "dev", dev, "parent", f"{root}:{cell_class(n)}",
+           "handle", cell_handle(root, n), *netem_args(bps, limit))
+
+
+def parse_ue(spec, cells):
+    ip, _, c = spec.partition("@")
+    n = int(c) if c else 1
+    if not 1 <= n <= cells:
+        sys.exit(f"UE {ip}: cell {n} outside 1..{cells}")
+    return ip, n
 
 
 def setup(a):
     dev = ran_iface()
+    if not 1 <= a.cells <= 9:
+        sys.exit("--cells must be 1..9")
+    ues = [parse_ue(u, a.cells) for u in a.ue_ip]
     teardown(None, quiet=True)   # idempotent: always starts from a clean tree
     down = data_rate(a.rate_down, CTRL_BPS_DOWN, a.control)
     up = data_rate(a.rate_up, CTRL_BPS_UP, a.control)
-    dl_base = ["match", "ip", "dst", f"{a.ue_ip}/32", "match", "ip", "protocol", "17", "0xff",
-               "match", "ip", "sport", str(RLS_PORT), "0xffff"]
     # Downlink
-    build_tree(dev, 1, down, a.queue_limit)
-    if a.control == "bypass":
-        control_filters(dev, "1:", "1:20", dl_base)
-    sh("tc", "filter", "add", "dev", dev, "protocol", "ip", "parent", "1:", "prio", "2",
-       "u32", *dl_base, "flowid", "1:10")
+    build_tree(dev, 1, down, a.queue_limit, a.cells)
     # Uplink: ifb0
     if "ifb0" not in sh("ip", "-o", "link", "show"):
         sh("ip", "link", "add", "ifb0", "type", "ifb")
     sh("ip", "link", "set", "ifb0", "up")
-    build_tree("ifb0", 2, up, a.queue_limit)
+    build_tree("ifb0", 2, up, a.queue_limit, a.cells)
     if a.control == "bypass":
         control_filters("ifb0", "2:", "2:20", [])
-    sh("tc", "filter", "add", "dev", "ifb0", "protocol", "ip", "parent", "2:", "prio", "2",
-       "u32", "match", "ip", "dst", "0.0.0.0/0", "flowid", "2:10")
     sh("tc", "qdisc", "replace", "dev", dev, "ingress")
-    sh("tc", "filter", "replace", "dev", dev, "parent", "ffff:", "protocol", "ip", "prio", "1",
-       "u32", "match", "ip", "src", f"{a.ue_ip}/32", "match", "ip", "protocol", "17", "0xff",
-       "match", "ip", "dport", str(RLS_PORT), "0xffff",
-       "action", "mirred", "egress", "redirect", "dev", "ifb0")
-    print(f"ok: dev={dev} ue={a.ue_ip} control={a.control} nominal down={a.rate_down} up={a.rate_up} bit/s "
-          f"data down={down} up={up} bit/s limit={a.queue_limit} pkts")
+    for i, (ip, n) in enumerate(ues):
+        prio = str(10 + i)
+        dl_base = ["match", "ip", "dst", f"{ip}/32", "match", "ip", "protocol", "17", "0xff",
+                   "match", "ip", "sport", str(RLS_PORT), "0xffff"]
+        if a.control == "bypass":
+            control_filters(dev, "1:", "1:20", dl_base)
+        sh("tc", "filter", "add", "dev", dev, "protocol", "ip", "parent", "1:", "prio", prio,
+           "u32", *dl_base, "flowid", f"1:{cell_class(n)}")
+        sh("tc", "filter", "add", "dev", "ifb0", "protocol", "ip", "parent", "2:", "prio", prio,
+           "u32", "match", "ip", "src", f"{ip}/32", "flowid", f"2:{cell_class(n)}")
+        sh("tc", "filter", "replace", "dev", dev, "parent", "ffff:", "protocol", "ip", "prio", prio,
+           "u32", "match", "ip", "src", f"{ip}/32", "match", "ip", "protocol", "17", "0xff",
+           "match", "ip", "dport", str(RLS_PORT), "0xffff",
+           "action", "mirred", "egress", "redirect", "dev", "ifb0")
+    print(f"ok: dev={dev} cells={a.cells} ues={','.join(f'{ip}@{n}' for ip, n in ues)} control={a.control} "
+          f"nominal down={a.rate_down} up={a.rate_up} bit/s data down={down} up={up} bit/s "
+          f"limit={a.queue_limit} pkts")
 
 
 def teardown(_, quiet=False):
@@ -198,8 +229,8 @@ def run(a):
         call_us = 0.0
         if (down, up) != prev:
             c0 = clock()
-            apply(dev, "1:10", "10:", down_eff)
-            apply("ifb0", "2:10", "20:", up_eff)
+            apply(dev, f"1:{cell_class(a.cell)}", cell_handle(1, a.cell), down_eff)
+            apply("ifb0", f"2:{cell_class(a.cell)}", cell_handle(2, a.cell), up_eff)
             call_us = (clock() - c0) / 1e3
             applied = 1
             prev = (down, up)
@@ -229,7 +260,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("setup")
-    s.add_argument("--ue-ip", required=True)
+    s.add_argument("--ue-ip", required=True, action="append", metavar="IP[@CELL]")
+    s.add_argument("--cells", type=int, default=1)
     s.add_argument("--queue-limit", type=int, default=50)
     s.add_argument("--rate-down", type=int, default=100_000_000)
     s.add_argument("--rate-up", type=int, default=100_000_000)
@@ -240,6 +272,7 @@ if __name__ == "__main__":
     r.add_argument("--duration", type=float, required=True)
     r.add_argument("--dt", type=float, default=0.1)
     r.add_argument("--queue-limit", type=int, default=50)
+    r.add_argument("--cell", type=int, default=1, help="cell whose capacity the trace drives")
     r.add_argument("--tol", type=float, default=0.05)
     r.add_argument("--control", choices=("bypass", "shared"), default="bypass")
     r.add_argument("--out", required=True)

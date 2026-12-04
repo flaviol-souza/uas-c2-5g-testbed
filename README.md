@@ -175,7 +175,7 @@ Copy `compose/subscribers/drone-001.json`, change `ueId`, `permanentKeyValue`, `
 - Ubuntu 22.04 is used instead of the planned 24.04 (same 6.8 kernel).
 - Secure Boot must stay off, or DKMS-built modules must be signed. Keep `gcc-12` installed for DKMS rebuilds.
 - `cell`, `drone` and `ue` share another container's network namespace (`network_mode: service:...`). If `ueransim` or `ue` restarts, the dependents lose their network; `check.sh` catches this by requiring zero restarts.
-- The uplink data filter on `ifb0` matches any source, which is correct for one UE only; M4a needs one filter per UE (by source IP).
+- Cells do not borrow from each other (`rate = ceil` per class), but the HTB classes are never the limit (1 Gb/s): the `netem` leaf of each cell does the limiting. The number of cells is capped at 9 (netem handle numbering).
 - `pyroute2` 0.9.5 and 0.9.7 fail to change a `netem` rate (`ERANGE`); the controller uses the `tc` CLI (`docs/upstream/pyroute2-netem-erange.md`).
 
 ## License

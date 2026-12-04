@@ -1,0 +1,1 @@
+CONTROLLER: ticks=900 dt=0.1s duration=89.90s achieved_rate=10.000Hz (requested 10.000) deviation=0.00% tick_delay p99=0.116 max=0.179 ms | changes_applied=3 call p99=2709 us | queue_limit=50 pkts | control=bypass | t0_monotonic_ns=91127937363276

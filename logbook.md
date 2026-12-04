@@ -594,3 +594,15 @@ Correction to the previous entry: "inside the M3 min–max range" is the wrong r
 - (a) the mean error of the 5 runs is within ±2%;
 - (b) |mean_M4a − mean_M3| ≤ 2·SD_M3, with mean and SD from `m3_rep_2026-12-04_aggregate.md`: step 1 −0.43% ± 0.60 (limit 1.20 pp), step 2 +0.25% ± 0.15 (limit 0.30 pp), step 3 −0.39% ± 0.58 (limit 1.16 pp).
 The table comes from `m3-aggregate.py`. The single run `m4a_s1_reg_1` above is discarded from this test (host not quiet) and replaced by the 5 runs.
+
+## 2026-12-04 — M4a step 1 result: K = 1 regression passes the rule
+5 runs (`m4a_s1_reg_1..5`, `m3-repeat.sh`, new session per run, one boot, 100 Mb/s reference 0.43–0.47 ms), all `instrument_valid=1`, 0 probe losses, no result flags. Table from `m3-aggregate.py` (`data/manifests/m4a_s1_reg_aggregate.md`; the `*_down_before` directories it lists as excluded are the teardown logs of each session, not runs):
+
+| Step | M4a error, mean ± sd | M3 mean ± sd | (a) \|mean\| ≤ 2% | (b) \|Δmean\| ≤ 2·SD_M3 |
+|---|---|---|---|---|
+| 1 (1000 kb/s) | −0.11% ± 0.36 | −0.43% ± 0.60 | yes | 0.32 ≤ 1.20: yes |
+| 2 (100 kb/s) | +0.08% ± 0.04 | +0.25% ± 0.15 | yes | 0.17 ≤ 0.30: yes |
+| 3 (1000 kb/s) | −0.43% ± 0.66 | −0.39% ± 0.58 | yes | 0.04 ≤ 1.16: yes |
+
+**Passes.** T90 15.7 / 15.8 ms (resolution 40 ms), `tc` apply 2.5–2.6 ms mean, as in M3. The earlier single run (+0.9%, step 3) is discarded from the test as announced; its raw data were deleted from `results/` (it was a non-quiet test run).
+**Limitation:** the host was **not** fully quiet: the dashboard (`kirocrew-desktop`, about 20% of a core) and one Chrome process were running. The outlier classifier shows it: host-load base rate 23–53% per run, 0–2 outliers "not explained" per run. The errors are medians per step and did not move. Data stay in `results/`; the release `data-m4a` comes at the end of M4a.

@@ -1,0 +1,14 @@
+RLS control mode: bypass (control outside the data queue)
+outliers (RTT > step median + 1.0 ms): 12; not explained: 2
+     9  probable: host load
+     1  UE/drone side
+     1  not explained (drone->GCS, no queue on ran; candidate: host event)
+     1  not explained (GCS->drone, no queue on ran; candidate: host event)
+host-load criterion base rate (all samples): 53%  <- above 10%: the host-load class does not discriminate in this run
+detail (all not explained and up to 3 of each other class):
+  seq=  337 t= 13.375s R=1000k RTT=5.44 (median 3.59) up+1.72 down+0.14 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: kirocrew-deskto 62%
+  seq=  405 t= 16.095s R=1000k RTT=5.35 (median 3.59) up+1.63 down+0.13 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 102%, chrome 99%, chrome 92%
+  seq=  450 t= 17.895s R=1000k RTT=5.51 (median 3.59) up+0.14 down+1.78 -> probable: host load  non-testbed process >= 50% of a core within ±1 s: chrome 132%, chrome 115%, chrome 99%
+  seq=  644 t= 25.655s R=1000k RTT=9.06 (median 3.59) up+3.65 down+1.83 -> UE/drone side  drone->GCS: reply reached the gNB +3.35 ms late
+  seq=  945 t= 37.695s R=100k RTT=33.89 (median 32.03) up+-0.01 down+1.88 -> not explained (drone->GCS, no queue on ran; candidate: host event)  
+  seq= 1246 t= 49.735s R=100k RTT=34.47 (median 32.03) up+2.37 down+0.08 -> not explained (GCS->drone, no queue on ran; candidate: host event)  

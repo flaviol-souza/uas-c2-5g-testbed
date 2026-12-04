@@ -1,0 +1,8 @@
+source          RLS_type  udp_bytes  packets (4=HEARTBEAT 5=HEARTBEAT_ACK 6=PDU_TRANSMISSION 7=PDU_ACK)
+10.100.202.2     6    154    2450
+10.100.202.3     6    154    2450
+10.100.202.3     4     25     106
+10.100.202.2     5     17     106
+10.100.202.2     6     29      11
+10.100.202.2     6    114      11
+10.100.202.3     6     74       2
