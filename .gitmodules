@@ -1,0 +1,4 @@
+[submodule "third_party/free5gc-compose"]
+	path = third_party/free5gc-compose
+	url = https://github.com/free5gc/free5gc-compose.git
+	ignore = dirty

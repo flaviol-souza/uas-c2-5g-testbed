@@ -5,9 +5,8 @@
 #      sem NAT, nenhum MAVLink em texto claro na eth0 do ue, MAVLink dentro do GTP-U
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-COMPOSE_DIR="${FREE5GC_COMPOSE_DIR:-$HOME/workspace/ita/uas-c2-5g-testbed/free5gc-compose}"
-GCS_IP="${GCS_IP:-10.100.201.18}"
+# shellcheck source=env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 C2_POOL_PREFIX="${C2_POOL_PREFIX:-10.61.}"
 CAP_IMG="${CAP_IMG:-free5gc-compose-gcs}"   # imagem com tcpdump (build do gcs)
 FAIL=0
@@ -15,7 +14,7 @@ ok()   { echo "  [ok]   $*"; }
 fail() { echo "  [FAIL] $*"; FAIL=1; }
 
 echo "=== M1: núcleo ==="
-(cd "$COMPOSE_DIR" && docker compose ps --format '{{.Name}} {{.Status}}') | grep -v -E ' Up ' && fail "contêiner fora de Up" || ok "todos Up"
+dc ps --format '{{.Name}} {{.Status}}' | grep -v -E ' Up ' && fail "contêiner fora de Up" || ok "todos Up"
 docker logs ueransim 2>&1 | grep -q "NG Setup Response received" && ok "NG Setup (gNB recebeu a resposta do AMF)" || fail "sem NG Setup"
 docker logs upf 2>&1 | grep -i -E "error" | tail -3
 docker logs ue 2>&1 | grep -c "PDU Session establishment is successful" | grep -q -E '^[1-9]' && ok "sessão PDU do UE" || fail "UE sem sessão PDU"

@@ -1,5 +1,5 @@
 # docker-compose.override.yaml — M2/M3: topologia em três redes + drone sobre 5G.
-# Copiado para free5gc-compose/ pelo up.sh. Não editar a cópia.
+# Usado junto do compose base do submódulo third_party/free5gc-compose (ver compose/env.sh, função dc).
 #
 # Redes (espelham a arquitetura real; o `ue` NÃO tem caminho até a GCS fora da 5G):
 #   ran     (10.100.202.0/24, interna): ue + gNB             — enlace de rádio (UDP/4997)
@@ -53,6 +53,9 @@ services:
 
   ueransim:
     command: ./nr-gnb -c ./config/gnbcfg.yaml
+    volumes:   # mesmo destino do compose base: estes arquivos substituem os do submódulo
+      - ${C2_TESTBED_DIR}/compose/gnbcfg.yaml:/ueransim/config/gnbcfg.yaml
+      - ${C2_TESTBED_DIR}/compose/uecfg.yaml:/ueransim/config/uecfg.yaml
     logging: *log
     networks:
       ran:
@@ -65,7 +68,7 @@ services:
     image: free5gc/ueransim:${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}
     command: ./nr-ue -c ./config/uecfg.yaml
     volumes:
-      - ./config/uecfg.yaml:/ueransim/config/uecfg.yaml
+      - ${C2_TESTBED_DIR}/compose/uecfg.yaml:/ueransim/config/uecfg.yaml
     cap_add:
       - NET_ADMIN
     devices:
