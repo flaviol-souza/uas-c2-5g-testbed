@@ -39,5 +39,12 @@ if [ "$PURGE" -eq 1 ]; then
 fi
 dc down "${ARGS[@]}"
 
+# The free5GC NRF regenerates cert/nrf.pem inside the submodule at every start (the only file it
+# touches there). Restore it so that `git -C third_party/free5gc-compose status --short` is empty
+# between runs; the testbed does not depend on the regenerated copy (logbook, 2026-12-04).
+git -C "$F5GC" checkout -- cert/nrf.pem 2>/dev/null || true
+LEFT_SUB=$(git -C "$F5GC" status --short 2>/dev/null || true)
+[ -z "$LEFT_SUB" ] || echo "WARNING: local changes inside the submodule: $LEFT_SUB"
+
 LEFT=$(docker ps -a --format '{{.Names}}' | grep -x -E 'ue|drone|gcs|cell|upf|amf|smf|ueransim' || true)
 [ -z "$LEFT" ] && echo "OK: no testbed container left." || { echo "WARNING, left over: $LEFT"; exit 1; }
