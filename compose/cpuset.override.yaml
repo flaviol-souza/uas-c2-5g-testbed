@@ -1,0 +1,17 @@
+# cpuset.override.yaml - optional CPU pinning of the measurement containers.
+# Loaded by compose/env.sh only when C2_CPUSET is set (e.g. C2_CPUSET=8-11).
+# Pins gNB, cell controller, UE, drone, GCS and UPF to those cores. It does NOT keep other host
+# processes (browser, desktop) off those cores: that needs root-level cgroup or isolcpus changes.
+services:
+  ueransim:
+    cpuset: "${C2_CPUSET}"
+  cell:
+    cpuset: "${C2_CPUSET}"
+  ue:
+    cpuset: "${C2_CPUSET}"
+  drone:
+    cpuset: "${C2_CPUSET}"
+  gcs:
+    cpuset: "${C2_CPUSET}"
+  free5gc-upf:
+    cpuset: "${C2_CPUSET}"

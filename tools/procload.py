@@ -7,13 +7,25 @@ Relógio: CLOCK_MONOTONIC (o mesmo da c2probe e do cellctl), para alinhar com o 
 
   docker run --rm --pid host -v <tools>:/tools:ro -v <out>:/out <imagem com python3> \\
       python3 /tools/procload.py --interval 1 --duration 110 --out /out/procload.csv
-CSV: t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct   (cpu_pct de um núcleo = 100)
+CSV: t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct,container   (cpu_pct of one core = 100;
+     container = 64-hex Docker container id from /proc/<pid>/cgroup, or "host")
 """
 import argparse
 import os
+import re
 import time
 
 HZ = os.sysconf("SC_CLK_TCK")
+
+
+def container_of(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            cg = f.read()
+    except OSError:
+        return "host"
+    m = re.search(r"docker[-/]([0-9a-f]{64})", cg)
+    return m.group(1) if m else "host"
 
 
 def read_procs():
@@ -50,7 +62,7 @@ def main():
     t_prev = time.monotonic_ns()
     end = t_prev + int(a.duration * 1e9)
     with open(a.out, "w") as f:
-        f.write("t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct\n")
+        f.write("t_mono_ns,host_cpu_pct,rank,pid,comm,cpu_pct,container\n")
         while time.monotonic_ns() < end:
             time.sleep(a.interval)
             now = time.monotonic_ns()
@@ -65,7 +77,7 @@ def main():
                         use.append((100.0 * d / HZ / dt_s, pid, comm))
             use.sort(reverse=True)
             for rank, (pct, pid, comm) in enumerate(use[:a.top], 1):
-                f.write(f"{now},{host:.1f},{rank},{pid},{comm.replace(',', ' ')},{pct:.1f}\n")
+                f.write(f"{now},{host:.1f},{rank},{pid},{comm.replace(',', ' ')},{pct:.1f},{container_of(pid)}\n")
             f.flush()
             prev, ptot, pidle, t_prev = cur, tot, idle, now
 

@@ -34,12 +34,16 @@ def main(dirs):
     boots = len({r[3] for r in runs})
     L = [f"# M3: teste de degrau repetido ({n} execuções, {boots} boot(s) distinto(s))", ""]
     L.append("| Execução | boot | ref. (ms) | " + " | ".join(
-        f"erro degrau {k + 1}" for k in range(len(runs[0][1]["steps"]))) + " | perdas | fora do padrão | não explicados |")
-    L.append("|---" * (5 + len(runs[0][1]["steps"])) + "|")
+        f"erro degrau {k + 1}" for k in range(len(runs[0][1]["steps"]))) +
+        " | perdas | fora do padrão | não explicados | carga do host (base rate) |")
+    L.append("|---" * (7 + len(runs[0][1]["steps"])) + "|")
     for name, an, ol, boot in runs:
         errs = " | ".join(f"{100 * s['err']:+.1f}%" for s in an["steps"])
+        hl = (ol or {}).get("counts", {}).get("provável: carga do host", 0)
+        br = ((ol or {}).get("host_load_criterion") or {}).get("base_rate")
+        brs = "n/d" if br is None else f"{100 * br:.0f}%"
         L.append(f"| {name} | {boot[:8]} | {an['ref_median_ms']:.3f} | {errs} | {an['lost']} | "
-                 f"{len(ol['points']) if ol else 'n/d'} | {ol['unexplained'] if ol else 'n/d'} |")
+                 f"{len(ol['points']) if ol else 'n/d'} | {ol['unexplained'] if ol else 'n/d'} | {hl} ({brs}) |")
     L += ["", "| Degrau | R | previsto (ms) | adicionado: média ± dp (ms) | erro: média ± dp | erro mín. / máx. | todas dentro de ±10%? |",
           "|---|---|---|---|---|---|---|"]
     for k, s0 in enumerate(runs[0][1]["steps"]):

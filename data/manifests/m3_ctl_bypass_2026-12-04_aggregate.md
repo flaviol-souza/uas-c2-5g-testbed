@@ -1,10 +1,10 @@
 # M3: teste de degrau repetido (3 execuções, 1 boot(s) distinto(s))
 
-| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados |
-|---|---|---|---|---|---|---|---|
-| m3_ctl_2026-12-04_1 | bb321115 | 0.445 | +1.2% | +0.1% | +0.6% | 0 | 21 | 5 |
-| m3_ctl_2026-12-04_3 | bb321115 | 0.441 | +0.7% | +0.2% | +0.6% | 0 | 13 | 2 |
-| m3_ctl_2026-12-04_5 | bb321115 | 0.457 | -0.6% | +0.0% | -0.4% | 0 | 9 | 2 |
+| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados | carga do host (base rate) |
+|---|---|---|---|---|---|---|---|---|
+| m3_ctl_2026-12-04_1 | bb321115 | 0.445 | +1.2% | +0.1% | +0.6% | 0 | 21 | 1 | 17 (66%) |
+| m3_ctl_2026-12-04_3 | bb321115 | 0.441 | +0.7% | +0.2% | +0.6% | 0 | 13 | 0 | 11 (57%) |
+| m3_ctl_2026-12-04_5 | bb321115 | 0.457 | -0.6% | +0.0% | -0.4% | 0 | 9 | 2 | 6 (42%) |
 
 | Degrau | R | previsto (ms) | adicionado: média ± dp (ms) | erro: média ± dp | erro mín. / máx. | todas dentro de ±10%? |
 |---|---|---|---|---|---|---|
@@ -21,7 +21,7 @@ T90 tem resolução de 40 ms (período da sonda); sem carga, a fila não enche e
 
 | Classe do ponto fora do padrão (todas as execuções) | pontos |
 |---|---|
-| provável: carga do host | 28 |
-| não explicado (ida, sem fila na ran; candidato: evento do host) | 7 |
+| provável: carga do host | 34 |
 | lado do UE/drone | 6 |
-| não explicado (volta, sem fila na ran; candidato: evento do host) | 2 |
+| não explicado (ida, sem fila na ran; candidato: evento do host) | 2 |
+| não explicado (volta, sem fila na ran; candidato: evento do host) | 1 |

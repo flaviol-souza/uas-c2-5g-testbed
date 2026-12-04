@@ -61,6 +61,11 @@ for img in free5gc-compose-drone free5gc-compose-gcs; do
 done
 echo "--- perfil de telemetria do C2 (drone)"
 docker exec drone cat /tmp/telemetry_profile.txt 2>/dev/null || echo "telemetry_profile=n/d (drone fora do ar)"
+echo "--- testbed containers (id, cpuset)"
+echo "c2_cpuset=${C2_CPUSET:-none}"
+for c in $(docker ps -q --no-trunc --filter label=com.docker.compose.project=free5gc-compose 2>/dev/null); do
+  echo "testbed_container=$c $(docker inspect -f '{{.Name}} cpuset={{.HostConfig.CpusetCpus}}' "$c")"
+done
 echo "--- power / thermal (início)"
 thermal
 echo "--- cpu power"

@@ -1,3 +1,5 @@
+# STRESS TEST ONLY - NOT CONFORMANT: TS 22.125 note 5 requires video feedback in direct stick steering,
+# and this profile carries no video. Results with it must be labelled "stick, no video".
 # Perfil de telemetria do C2: "Direct stick steering", mensagem originada no UAV.
 # Fonte: 3GPP TS 22.125 v19.2.0 (22125-j20.zip, sha256 8b6dcea5…d602), Tabela 7.2-1:
 #   intervalo típico 40 ms (nota 6: controladores a bordo a 50 Hz ou 25 Hz), tamanho típico 84–140 B,

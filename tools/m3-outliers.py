@@ -26,12 +26,23 @@ Classes (a primeira que se aplica; várias podem constar):
 """
 import csv
 import json
+import re
 import statistics as st
 import struct
 import sys
 from pathlib import Path
 
 THRESH_MS = 1.0
+# Host-load criterion, FIXED BEFORE the next measurements (2026-12-04): a point with no queue on the ran
+# is "probable: host load" only if some NON-testbed process used >= HOST_LOAD_PCT of one core in a 1 s
+# procload sample overlapping [t - 1 s, t + 1 s]. Reported as its own class, never merged with "not explained".
+HOST_LOAD_PCT = 50.0
+HOST_LOAD_WINDOW_S = 1.0
+# Fallback for runs whose procload.csv has no `container` column: testbed processes by name.
+# (`ruby` is Gazebo's `gz sim` launcher.)
+TESTBED_COMMS = {"px4", "ruby", "gz", "nr-gnb", "nr-ue", "upf", "amf", "smf", "nrf", "ausf", "udm", "udr",
+                 "pcf", "nssf", "chf", "webui", "mongod", "mavsdk_server", "tcpdump", "tc"}
+TESTBED_PREFIXES = ("python3", "gz-", "px4-")
 EXCESS_MS = 0.5        # excesso mínimo numa direção para atribuir a causa a ela
 TC_WINDOW_S = 0.100
 
@@ -95,23 +106,31 @@ def main(run):
     applies = [(int(r["actual_ns"]) / 1e9 + offset, int(r["down_bps"]))
                for r in csv.DictReader(open(run / "cell_updates.csv")) if r["applied"] == "1"]
 
-    # carga por processo do host (tools/procload.py), se gravada nesta execução
-    load, host_p75 = {}, 0.0
+    # Per-process host load (tools/procload.py), if recorded in this run.
+    # A process is "non-testbed" if it is not in a testbed container (procload `container` column vs
+    # `testbed_container=` lines in meta.txt); runs recorded before that column existed fall back to
+    # the process name (TESTBED_COMMS).
+    testbed_ids = set(re.findall(r"^testbed_container=([0-9a-f]{64})", meta, re.M))
+    load = {}
     if (run / "procload.csv").exists():
         for x in csv.DictReader(open(run / "procload.csv")):
-            d = load.setdefault(int(x["t_mono_ns"]), {"host": float(x["host_cpu_pct"]), "procs": []})
-            d["procs"].append((float(x["cpu_pct"]), x["comm"]))
-        for d in load.values():
-            d["top"] = ", ".join(f"{c} {v:.0f}%" for v, c in sorted(d["procs"], reverse=True)[:3])
-        hv = sorted(d["host"] for d in load.values())
-        host_p75 = hv[int(0.75 * (len(hv) - 1))] if hv else 0.0
+            d = load.setdefault(int(x["t_mono_ns"]), {"procs": []})
+            cid = x.get("container")
+            if cid is not None and testbed_ids:
+                testbed = cid in testbed_ids
+            else:
+                testbed = x["comm"].split("/")[0] in TESTBED_COMMS or x["comm"].startswith(TESTBED_PREFIXES)
+            d["procs"].append((float(x["cpu_pct"]), x["comm"], testbed))
     load_ts = sorted(load)
 
-    def load_at(t_ns):
-        """intervalo de amostragem (1 s) que contém t_ns: o da amostra que o fecha."""
-        import bisect
-        i = bisect.bisect_left(load_ts, t_ns)
-        return load[load_ts[i]] if i < len(load_ts) else None
+    def host_load_near(t_ns):
+        """Non-testbed processes at or above HOST_LOAD_PCT in any 1 s sample within ±HOST_LOAD_WINDOW_S."""
+        lo, hi = t_ns - HOST_LOAD_WINDOW_S * 1e9, t_ns + (HOST_LOAD_WINDOW_S + 1.0) * 1e9
+        hits = []
+        for ts_ in load_ts:
+            if lo <= ts_ <= hi:   # a sample at ts_ covers [ts_ - 1 s, ts_]
+                hits += [(v, c) for v, c, tb in load[ts_]["procs"] if not tb and v >= HOST_LOAD_PCT]
+        return sorted(hits, reverse=True)
 
     results = []
     for s in steps:
@@ -152,11 +171,11 @@ def main(run):
             if td is not None and any(abs(t - td) < TC_WINDOW_S for t, _ in applies):
                 causes.append("atualização do tc")
             if not causes and load:
-                iv = load_at(p["ts"])
-                if iv and iv["host"] >= host_p75:
+                hits = host_load_near(p["ts"])
+                if hits:
                     causes.append("provável: carga do host")
-                    detail.append(f"intervalo de 1 s com CPU do host {iv['host']:.0f}% (p75 da execução {host_p75:.0f}%); "
-                                  f"maiores: {iv['top']}")
+                    detail.append(f"non-testbed process >= {HOST_LOAD_PCT:.0f}% of a core within ±{HOST_LOAD_WINDOW_S:.0f} s: "
+                                  + ", ".join(f"{c} {v:.0f}%" for v, c in hits[:3]))
             if not causes:
                 side = "ida" if ex_up >= ex_dn else "volta"
                 causes.append(f"não explicado ({side}, sem fila na ran; candidato: evento do host)")
@@ -164,6 +183,13 @@ def main(run):
                             "rtt_ms": round(p["rtt"], 3), "step_median_ms": round(s["median"], 3),
                             "excess_up_ms": round(ex_up, 3), "excess_down_ms": round(ex_dn, 3),
                             "causes": causes, "detail": detail})
+
+    # Base rate of the host-load criterion over ALL probe samples of the trace: if it fires on most
+    # samples, the "probable: host load" class does not discriminate and must not be read as a cause.
+    base_rate = None
+    if load:
+        sample = [p for p in probe if p["t"] >= 0][::5]
+        base_rate = sum(1 for p in sample if host_load_near(p["ts"])) / max(1, len(sample))
 
     counts = {}
     for r in results:
@@ -174,6 +200,9 @@ def main(run):
              f"não explicados: {unexplained}"]
     for k, v in sorted(counts.items(), key=lambda x: -x[1]):
         lines.append(f"  {v:4d}  {k}")
+    if base_rate is not None:
+        lines.append(f"host-load criterion base rate (all samples): {100 * base_rate:.0f}%"
+                     + ("  <- above 10%: the host-load class does not discriminate in this run" if base_rate > 0.10 else ""))
     lines.append("detalhe (todos os não explicados e até 3 de cada outra classe):")
     shown = {}
     for r in results:
@@ -185,6 +214,9 @@ def main(run):
                          f"-> {' + '.join(r['causes'])}  {'; '.join(r['detail'])}")
     (run / "outliers.txt").write_text("\n".join(lines) + "\n")
     (run / "outliers.json").write_text(json.dumps({"threshold_ms": THRESH_MS, "counts": counts,
+                                                   "host_load_criterion": {"pct_of_core": HOST_LOAD_PCT,
+                                                                           "window_s": HOST_LOAD_WINDOW_S,
+                                                                           "base_rate": base_rate},
                                                    "unexplained": unexplained, "points": results}, indent=1))
     print("\n".join(lines))
 

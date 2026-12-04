@@ -49,7 +49,7 @@ PX4_PID=$!
 #    px4-default: fluxos do SITL (perfil de laboratório, ~593 kb/s no uplink); qualquer outro nome
 #    reinicia o link em modo "custom" só com os fluxos de /tools/telemetry/<perfil>.txt (STREAM HZ).
 #    O perfil aplicado fica em /tmp/telemetry_profile.txt (lido por tools/run-meta.sh).
-PROFILE="${C2_TELEMETRY_PROFILE:-px4-default}"
+PROFILE="${C2_TELEMETRY_PROFILE:-waypoints}"
 PX4BIN=/opt/px4-gazebo/bin
 for _ in $(seq 1 120); do
     "$PX4BIN/px4-mavlink" status >/dev/null 2>&1 && break

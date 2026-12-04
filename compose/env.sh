@@ -21,8 +21,10 @@ export FREE5GC_ADDITIONAL_IMAGE_TAG="${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}"
 export GCS_IP="${GCS_IP:-10.100.201.18}"
 
 # docker compose com o compose base do submódulo + o override deste repositório
+export C2_CPUSET="${C2_CPUSET:-}"   # optional CPU pinning of the measurement containers (e.g. 8-11)
+
 dc() {
-  docker compose --project-directory "$F5GC" \
-    -f "$F5GC/docker-compose.yaml" \
-    -f "$C2_ROOT/compose/docker-compose.override.yaml" "$@"
+  local files=(-f "$F5GC/docker-compose.yaml" -f "$C2_ROOT/compose/docker-compose.override.yaml")
+  if [ -n "$C2_CPUSET" ]; then files+=(-f "$C2_ROOT/compose/cpuset.override.yaml"); fi
+  docker compose --project-directory "$F5GC" "${files[@]}" "$@"
 }

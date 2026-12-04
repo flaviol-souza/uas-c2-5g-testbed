@@ -63,7 +63,6 @@ cell setup --ue-ip "$UE_RAN_IP" --rate-down 1000000 --rate-up 1000000 --queue-li
 docker run --rm --pid host -v "$ROOT/tools":/tools:ro -v "$OUT":/out --entrypoint python3 "$CAP_IMG" \
   /tools/procload.py --interval 1 --duration $((TRACE_S + 10)) --out /out/procload.csv >/dev/null 2>&1 &
 PLD=$!
-TRACE_WALL_START=$(date -Is)
 docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN -v "$OUT":/out --entrypoint timeout \
   "$CAP_IMG" $((TRACE_S + 20)) tcpdump -i "$GNB_RAN_IF" -s 0 -w /out/ran_rls.pcap 'udp port 4997' >/dev/null 2>&1 &
 CAP=$!
@@ -78,7 +77,16 @@ wait "$CTL" || { echo "controlador: execução INVÁLIDA (rc=$?)"; RC=1; }
 wait "$PRB" || { echo "sonda: execução INVÁLIDA (rc=$?)"; RC=1; }
 wait "$CAP" || true
 wait "$PLD" || true
-docker logs -t --since "$TRACE_WALL_START" drone > "$OUT/px4_log.txt" 2>&1 || true
+# PX4 log: with `px4 -d` the console is not on stdout, so take the SITL ULog (logged PX4_INFO/WARN
+# messages included) from the px4 working directory, and extract its text messages with pyulog.
+ULG=$(docker exec drone sh -c 'd=$(readlink /proc/$(pgrep -x px4 | head -1)/cwd); ls -t "$d"/log/*/*.ulg 2>/dev/null | head -1' || true)
+if [ -n "$ULG" ]; then
+  docker exec drone cat "$ULG" > "$OUT/px4.ulg"
+  echo "px4_ulog=$ULG" >> "$OUT/meta.txt"
+  docker run --rm -v "$OUT:/out" --entrypoint ulog_messages "$CAP_IMG" /out/px4.ulg > "$OUT/px4_messages.txt" 2>&1 || true
+else
+  echo "px4_ulog=not found" >> "$OUT/meta.txt"
+fi
 
 RLF_AFTER=$(rlf_count)
 "$ROOT/tools/run-meta.sh" --thermal > "$OUT/meta_fim.txt"

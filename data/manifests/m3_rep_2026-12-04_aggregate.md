@@ -1,12 +1,12 @@
 # M3: teste de degrau repetido (5 execuções, 1 boot(s) distinto(s))
 
-| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados |
-|---|---|---|---|---|---|---|---|
-| m3_rep_2026-12-04_1 | bb321115 | 0.436 | +0.1% | +0.3% | +0.3% | 0 | 31 | 3 |
-| m3_rep_2026-12-04_2 | bb321115 | 0.470 | -1.4% | +0.1% | -1.3% | 0 | 32 | 3 |
-| m3_rep_2026-12-04_3 | bb321115 | 0.447 | -0.2% | +0.2% | -0.3% | 0 | 33 | 5 |
-| m3_rep_2026-12-04_4 | bb321115 | 0.465 | -0.5% | +0.2% | -0.3% | 0 | 30 | 3 |
-| m3_rep_2026-12-04_5 | bb321115 | 0.480 | -0.1% | +0.5% | -0.4% | 0 | 31 | 1 |
+| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados | carga do host (base rate) |
+|---|---|---|---|---|---|---|---|---|
+| m3_rep_2026-12-04_1 | bb321115 | 0.436 | +0.1% | +0.3% | +0.3% | 0 | 31 | 3 | 0 (n/d) |
+| m3_rep_2026-12-04_2 | bb321115 | 0.470 | -1.4% | +0.1% | -1.3% | 0 | 32 | 3 | 0 (n/d) |
+| m3_rep_2026-12-04_3 | bb321115 | 0.447 | -0.2% | +0.2% | -0.3% | 0 | 33 | 5 | 0 (n/d) |
+| m3_rep_2026-12-04_4 | bb321115 | 0.465 | -0.5% | +0.2% | -0.3% | 0 | 30 | 3 | 0 (n/d) |
+| m3_rep_2026-12-04_5 | bb321115 | 0.480 | -0.1% | +0.5% | -0.4% | 0 | 31 | 1 | 0 (n/d) |
 
 | Degrau | R | previsto (ms) | adicionado: média ± dp (ms) | erro: média ± dp | erro mín. / máx. | todas dentro de ±10%? |
 |---|---|---|---|---|---|---|

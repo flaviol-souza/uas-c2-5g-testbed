@@ -1,9 +1,9 @@
 # M3: teste de degrau repetido (2 execuções, 1 boot(s) distinto(s))
 
-| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados |
-|---|---|---|---|---|---|---|---|
-| m3_ctl_2026-12-04_2 | bb321115 | 0.451 | +0.5% | +0.4% | +0.4% | 0 | 56 | 8 |
-| m3_ctl_2026-12-04_4 | bb321115 | 0.462 | +0.3% | +0.2% | -0.0% | 0 | 44 | 1 |
+| Execução | boot | ref. (ms) | erro degrau 1 | erro degrau 2 | erro degrau 3 | perdas | fora do padrão | não explicados | carga do host (base rate) |
+|---|---|---|---|---|---|---|---|---|
+| m3_ctl_2026-12-04_2 | bb321115 | 0.451 | +0.5% | +0.4% | +0.4% | 0 | 56 | 1 | 23 (77%) |
+| m3_ctl_2026-12-04_4 | bb321115 | 0.462 | +0.3% | +0.2% | -0.0% | 0 | 44 | 0 | 9 (50%) |
 
 | Degrau | R | previsto (ms) | adicionado: média ± dp (ms) | erro: média ± dp | erro mín. / máx. | todas dentro de ±10%? |
 |---|---|---|---|---|---|---|
@@ -21,8 +21,7 @@ T90 tem resolução de 40 ms (período da sonda); sem carga, a fila não enche e
 | Classe do ponto fora do padrão (todas as execuções) | pontos |
 |---|---|
 | heartbeat do UE | 55 |
-| provável: carga do host | 24 |
+| provável: carga do host | 32 |
 | lado do UE/drone | 9 |
-| não explicado (ida, sem fila na ran; candidato: evento do host) | 7 |
 | SI broadcast (MIB+SIB1) | 3 |
-| não explicado (volta, sem fila na ran; candidato: evento do host) | 2 |
+| não explicado (ida, sem fila na ran; candidato: evento do host) | 1 |
