@@ -1,0 +1,131 @@
+# docker-compose.override.yaml — M2/M3: topologia em três redes + drone sobre 5G.
+# Copiado para free5gc-compose/ pelo up.sh. Não editar a cópia.
+#
+# Redes (espelham a arquitetura real; o `ue` NÃO tem caminho até a GCS fora da 5G):
+#   ran     (10.100.202.0/24, interna): ue + gNB             — enlace de rádio (UDP/4997)
+#   privnet (10.100.200.0/24)         : núcleo + UPF + gNB   — N2/N3/SBI (definida no compose base)
+#   dn      (10.100.201.0/24, interna): UPF + gcs            — N6
+# Sessões PDU do UE (decisão deliberada, ver logbook):
+#   slice SST1/SD 112233 -> pool 10.61.0.0/16 : C2      (MAVLink e sonda)
+#   slice SST1/SD 010203 -> pool 10.60.0.0/16 : payload (livre por enquanto)
+# NAT: a UPF NÃO mascara pool-do-UE -> dn (regra aplicada pelo up.sh); a GCS vê o IP real do drone.
+
+x-log: &log
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  free5gc-upf:
+    logging: *log
+    networks:
+      dn:
+        ipv4_address: 10.100.201.2
+  db:
+    logging: *log
+  free5gc-nrf:
+    logging: *log
+  free5gc-amf:
+    logging: *log
+  free5gc-ausf:
+    logging: *log
+  free5gc-nssf:
+    logging: *log
+  free5gc-pcf:
+    logging: *log
+  free5gc-smf:
+    logging: *log
+  free5gc-udm:
+    logging: *log
+  free5gc-udr:
+    logging: *log
+  free5gc-chf:
+    logging: *log
+  free5gc-n3iwf:
+    logging: *log
+  free5gc-tngf:
+    logging: *log
+  free5gc-nef:
+    logging: *log
+  free5gc-webui:
+    logging: *log
+  n3iwue:
+    logging: *log
+
+  ueransim:
+    command: ./nr-gnb -c ./config/gnbcfg.yaml
+    logging: *log
+    networks:
+      ran:
+        aliases:
+          - gnb-ran.free5gc.org
+
+  # --- UE: o modem 5G do drone. Só na rede `ran`. ---
+  ue:
+    container_name: ue
+    image: free5gc/ueransim:${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}
+    command: ./nr-ue -c ./config/uecfg.yaml
+    volumes:
+      - ./config/uecfg.yaml:/ueransim/config/uecfg.yaml
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "/dev/net/tun"
+    logging: *log
+    networks:
+      ran: {}
+    depends_on:
+      - ueransim
+      - free5gc-amf
+
+  # --- Drone: PX4 SITL + Gazebo Harmonic, no namespace de rede do UE ---
+  drone:
+    container_name: drone
+    build:
+      context: ${C2_TESTBED_DIR:-..}/images/drone
+    network_mode: "service:ue"
+    environment:
+      - GCS_IP=${GCS_IP:-10.100.201.18}
+      - C2_POOL_PREFIX=10.61.        # sessão do C2 (slice 112233)
+      - PX4_SIM_MODEL=${PX4_SIM_MODEL:-gz_x500}
+      - PX4_GZ_WORLD=${PX4_GZ_WORLD:-default}
+      - HEADLESS=1
+    volumes:
+      - ${C2_TESTBED_DIR:-..}/tools:/tools:ro
+    cap_add:
+      - NET_ADMIN
+    logging: *log
+    depends_on:
+      - ue
+
+  # --- GCS: Python + MAVSDK, só na rede de dados (N6) ---
+  gcs:
+    container_name: gcs
+    build:
+      context: ${C2_TESTBED_DIR:-..}/images/gcs
+    networks:
+      dn:
+        ipv4_address: 10.100.201.18
+        aliases:
+          - gcs.free5gc.org
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ${C2_TESTBED_DIR:-..}/tools:/tools:ro
+      - ${C2_TESTBED_DIR:-..}/results:/results
+    logging: *log
+    depends_on:
+      - drone
+    # Rotas de volta aos pools dos UEs via UPF (N6); depois fica vivo.
+    command: sh -c "ip route replace 10.60.0.0/15 via 10.100.201.2 && exec sleep infinity"
+
+networks:
+  ran:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.100.202.0/24
+  dn:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.100.201.0/24

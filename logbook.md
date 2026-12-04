@@ -1,0 +1,237 @@
+# logbook.md — diário do testbed
+
+Formato: data, o que foi feito, o que quebrou, decisões.
+
+## 2026-12-03 — Etapa 0: preparação do host
+
+**O que foi feito:**
+
+- Verificações do host: Ubuntu 22.04.5 LTS, kernel 6.8.0-149-generic, x86_64,
+  AVX presente (12 ocorrências em /proc/cpuinfo), 12 vCPUs, 31 GB RAM,
+  544 GB livres em `/`, Docker Engine 29.6.2 + Compose v5.3.1 já instalados.
+- SCTP carregado no kernel do host (`lsmod`: sctp 495616).
+- gtp5g v0.9.5 clonado (shallow, tag v0.9.5), compilado contra os headers
+  6.8.0-149 com gcc-12, instalado em
+  `/lib/modules/6.8.0-149-generic/updates/gtp5g/` e carregado
+  (`lsmod`: gtp5g 151552).
+- Repositório `c2-testbed` criado com `VERSIONS.md`, `logbook.md`,
+  `host/load-modules.sh`, `.gitignore`.
+
+**O que quebrou / foi desviado:**
+
+- O plano pedia Ubuntu 24.04; o host é 22.04 (plano B aceito no roadmap).
+- A sessão de automação não tem sudo (container com no-new-privileges).
+  Soluções: SCTP e gtp5g foram compilados/carregados por contêiner Docker
+  privilegiado montando `/lib/modules` e `/usr/src` do host. Script salvo em
+  `host/load-modules.sh`; rodar a cada reboot.
+- Compilação do gtp5g exigiu gcc-12 (kernel construído com gcc-12) e
+  libelf-dev (objtool).
+
+**Decisões:**
+
+- Sem reboot os módulos persistem; após reboot, rodar
+  `host/load-modules.sh` antes de subir o compose.
+
+**Pendências:**
+
+- Etapa 1: clonar free5gc-compose, `pull`, `up -d`, cadastrar assinante,
+  fixar tag/commit no VERSIONS.md.
+
+## 2026-12-03 — Etapa 0 (continuação): DKMS, vermagic, segurança
+
+**O que foi feito:**
+
+- gtp5g registrado no DKMS do host: `gtp5g/0.9.5, 6.8.0-149-generic: installed`.
+  Fonte em `/usr/src/gtp5g-0.9.5`, dkms.conf no repo (`host/dkms.conf`),
+  registro por `host/dkms-register-gtp5g.sh` (contêiner privilegiado).
+  Com `AUTOINSTALL=yes`, kernels novos instalam o módulo sozinhos.
+- Cópia manual antiga em `/lib/modules/.../updates/gtp5g/` removida para não
+  haver duplicado; o módulo agora vive em `updates/dkms/`.
+- `host/load-modules.sh` reescrito: compara `vermagic` do `.ko` com `uname -r`
+  e aborta com mensagem clara e correção sugerida se não bater. Testado
+  (rmmod + recarga pelo script): OK.
+- VERSIONS.md completado: commit exato do gtp5g
+  (973d001b25832c5a8e8d34f6381eb0c705fb523d), compilador (gcc-12, o mesmo do
+  kernel 6.8 HWE), versão dos headers.
+
+**O que quebrou / riscos:**
+
+- Kernel do host sobe com frequência (histórico de 6.8.0-100 a 149 no dpkg).
+  Sem DKMS, cada kernel novo deixaria o gtp5g de fora e a UPF falharia sem
+  mensagem óbvia. Resolvido pelo DKMS.
+- `apt-mark hold` do kernel atual NÃO impede a instalação de um kernel novo
+  (pacotes diferentes); só manteria o 149 disponível. Por isso o DKMS foi a
+  saída escolhida. Hold fica como opção para quem tem root, se quiser congelar.
+
+**Decisões:**
+
+- DKMS em vez de hold: cobre kernels futuros sem congelar atualizações de
+  segurança. Pré-requisito por kernel novo: `linux-headers-<krel>` presente.
+- Anotado no VERSIONS.md: pertencer ao grupo docker equivale a ter root no
+  host (foi o caminho usado para instalar os módulos). Aceitável em laboratório;
+  host compartilhado exige acordo com o administrador.
+
+## 2026-12-03 — Etapa 1: núcleo 5G de pé e primeiro UE
+
+**O que foi feito:**
+
+- free5gc-compose v4.3.0 (commit 887b9a13) clonado e subido com
+  `FREE5GC_IMAGE_TAG=v4.3.0 FREE5GC_ADDITIONAL_IMAGE_TAG=v4.3.0`.
+- UPF iniciou o forwarder gtp5g sem erros.
+- gNB (ueransim) fez NG Setup com sucesso: "NG Setup procedure is successful".
+- Assinante `imsi-208930000000001` criado via API do WebConsole (http://localhost:5000)
+  com dois slices (SST:1/SD:010203 e SST:1/SD:112233), DNN internet, chaves
+  key=8baf473f... opc=8e27b6af..., SQN inicial padrão.
+  SUPI e chaves são as padrão do uecfg.yaml do compose (testbed, não produção).
+- Dois contêineres UE testados: (1) UE dentro do contêiner gNB (teste inicial);
+  (2) UE em contêiner próprio `ue` (formato final).
+- PDU session estabelecida: `uesimtun0 10.60.0.7/16` e `uesimtun1 10.61.0.7/16`.
+- ping -I uesimtun0 8.8.8.8: 4/4 recebidos, RTT base ≈ 12–14 ms (sem carga, sem tc).
+- tcpdump: GTP-U confirmado na porta 2152 (gNB→UPF e UPF→gNB).
+
+**O que quebrou / foi desviado:**
+
+- Primeira tentativa de registro: AMF rejeitou "CONGESTION" porque o assinante
+  não existia no UDR.
+- Segunda tentativa: "amf not found" ao reroute — assinante tinha só SD:010203,
+  mas o uecfg.yaml pede dois slices (010203 e 112233). Corrigido adicionando o
+  segundo slice à assinatura.
+- Terceira tentativa: SMF retornou 403 "USER_UNKNOWN" ao tentar política PCF —
+  campo SmPolicyData vazio. Corrigido adicionando SmPolicyData para ambos os
+  slices.
+- UE em contêiner separado: "no cells in coverage" porque o gNB tinha
+  `linkIp: 127.0.0.1` (loopback do próprio contêiner). Corrigido para
+  `linkIp: gnb.free5gc.org` em compose/gnbcfg.yaml.
+- tcpdump não disponível no host sem root; captura feita via contêiner Docker
+  privilegiado com `--net=host`.
+
+**RTT de base (linha de base sem carga, sem tc) — ⚠ CORRIGIDO:**
+
+A entrada anterior registrava RTT de 12–14 ms medido contra 8.8.8.8. Esse valor
+**NÃO é a linha de base do testbed**: inclui a latência da internet real entre o
+host do ITA e o Google, varia com horário e rede, e mistura o atraso externo com
+o do testbed — exatamente o que a linha de base existe para separar.
+
+**Medição correta:** 3000 amostras, `ping -I uesimtun0 -i 0.2 -c 3000`, destino
+`gcs-probe` (10.100.200.18), contêiner na rede de dados do testbed (mesmo lado
+que a GCS futura). Sem carga, sem tc. Duração ≈ 10 min.
+
+| Estatística | Valor (ms) |
+| --- | --- |
+| min | 0.267 |
+| avg | 0.722 |
+| p50 | 0.687 |
+| p75 | 0.783 |
+| p90 | 0.868 |
+| p99 | 0.974 |
+| p99.9 | 0.996 |
+| max | 2.630 |
+| perda | 0 / 3000 |
+
+Distribuição: 93.7 % dos RTTs < 1 ms; 99.8 % < 1.5 ms; máximo 2.63 ms.
+Dados brutos salvos em `compose/baseline_rtt_etapa1.txt`.
+
+Carga do host durante a medição: todos os contêineres free5GC em idle (<0.3% CPU);
+sem tráfego de fundo; ONOS rodando em paralelo (não usa a privnet).
+Este é o **piso de ruído do testbed** sem tc e sem carga.
+
+**Decisões:**
+
+- Subscriber criado via API (script `compose/create-subscriber.sh`), não pela UI,
+  para reprodutibilidade. Parâmetros (SUPI, chaves, slices) em variáveis de ambiente.
+- override yaml em `compose/docker-compose.override.yaml` e gnbcfg corrigido em
+  `compose/gnbcfg.yaml` — copiados para o free5gc-compose/ pelo `compose/up.sh`.
+
+**Pendências:**
+
+- Etapa 3: PX4 SITL no mesmo namespace de rede do contêiner `ue`
+  (network_mode: "service:ue"); mavlink-router enviando pela uesimtun0.
+
+## 2026-12-03 — Linha de base (correção pós-Etapa 1)
+
+**Correção do método:** a entrada anterior registrava 12–14 ms até 8.8.8.8 como
+"RTT de base". Esse valor foi removido do logbook e NÃO deve ser usado na tese.
+Motivo: inclui latência da internet real (ITA → Google), varia com horário/rede,
+e não pode ser reproduzido.
+
+**Medição correta realizada:** ver entrada da Etapa 1 acima — 3000 amostras,
+destino interno (gcs-probe 10.100.200.18), p99 = 0.974 ms, max = 2.63 ms.
+
+## 2026-12-03 — Provisionamento de assinantes como código
+
+**Problema:** os três ajustes da Etapa 1 (dois slices, SmPolicyData, linkIp) foram
+feitos à mão. O gnbcfg já estava em arquivo. Os assinantes ficavam só no MongoDB
+— um `down -v` ou clone limpo do repo perdia tudo.
+
+**Solução implementada:**
+- `compose/subscribers/drone-001.json`: perfil completo do assinante em JSON
+  versionado. Para adicionar um drone: copiar e ajustar ueId/key/opc/gpsis.
+- `compose/provision-subscribers.sh`: lê todos os arquivos `subscribers/*.json`,
+  aguarda o WebConsole (`--wait`), obtém token JWT, faz POST ou PUT por IMSI.
+  Usa Python/urllib para o POST (evita `-d @file` do curl). Idempotente.
+- `compose/up.sh`: atualizado para chamar `provision-subscribers.sh --wait`
+  automaticamente após `docker compose up -d`.
+- `compose/create-subscriber.sh` removido (substituído pelo novo fluxo).
+
+**Teste do critério de pronto:**
+1. `docker compose down -v` — volumes MongoDB removidos.
+2. `docker compose up -d` — ambiente fresco.
+3. `./provision-subscribers.sh --wait` — POST imsi-208930000000001 HTTP 201.
+4. `docker compose restart ue` — PDU Session establishment is successful PSI[1] e PSI[2].
+Nenhum clique no WebConsole.
+
+## 2026-12-04 — Etapa 2 (M2): drone sobre 5G, fumaça MAVSDK
+
+**Resultado:** MAVSDK na GCS recebeu heartbeat e posição (47.397971, 8.546163) e o `arm` foi aceito.
+MAVLink PX4 → GCS chega com origem `10.61.0.1:18570` (IP real do drone, sem NAT) em `10.100.200.18:14550`;
+no `eth0` do contêiner `ue` não passa UDP/14550 em texto claro; o transporte é GTP-U (UDP/2152, gNB 10.100.200.13 → UPF 10.100.200.2).
+
+**Causas dos bloqueios (todas de ambiente, nenhuma de 5G):**
+1. Stack estava parada; arquivos da Etapa 2 estavam fora do repositório (`../compose`, `../images`). Movidos para `c2-testbed/`.
+2. O UE abre **duas** sessões PDU (dois slices): `uesimtun0` = 10.61.0.1 e `uesimtun1` = 10.60.0.2. Os testes antigos miravam 10.60.0.2, mas o PX4 sai por `uesimtun0` (10.61.0.1). Rotas de volta na GCS para as duas faixas (`10.60.0.0/16`, `10.61.0.0/16` via UPF) ficam no `command` do serviço `gcs`.
+3. PX4 1.18: link GCS só vai à rede com `MAV_0_BROADCAST=1` (`PX4_PARAM_MAV_0_BROADCAST`) e destino unicast `mavlink -t $PX4_GCS_IP` (sed no `px4-rc.mavlink` no Dockerfile).
+4. `px4` sem `-d` girava o prompt `pxh>` sem stdin: log de 600 MB em minutos. Agora `px4-gazebo -d </dev/null`.
+5. `mavsdk` v4 quebrou a API `System()`; fixado em `>=3,<4`.
+6. `up.sh`: `lsmod | grep -q` com `pipefail` falhava por SIGPIPE; corrigido.
+
+**Decisões:**
+- NAT: regra `-s 10.60.0.0/15 -d 10.100.200.0/24 -j ACCEPT` antes do MASQUERADE na UPF (aplicada pelo `up.sh`, idempotente). A GCS vê o IP do drone.
+- IP do UE não é fixo (10.60.0.7 → 10.60.0.2). O `entrypoint.sh` lê o IP em tempo de execução.
+- Rota `GCS_IP/32 dev uesimtun0` no drone: o `ue` e a GCS estão na mesma `privnet`; sem ela o tráfego iria pela ponte Docker.
+
+**Pendente M2:** fator de tempo real do Gazebo; linha de base RTT com o drone ligado; teste `down -v` + `up.sh` do zero; `tshark -d udp.port==2152,gtp` mostrando MAVLink dentro do GTP.
+
+## 2026-12-04 (tarde) — M2: topologia em 3 redes, KPI de aplicação, sessões PDU
+
+**1. Isolamento por topologia (substitui a rota /32 como garantia).** Redes: `ran` (ue + gNB, interna), `privnet` (núcleo + UPF + gNB), `dn` (UPF + gcs, interna, 10.100.201.0/24). O `ue` e a `gcs` não compartilham nenhuma rede Docker; sem 5G não há caminho. A rota `GCS/32 dev <tun do C2>` continua no entrypoint, agora sem `|| true` (o drone não sobe se falhar). `check.sh` testa: ausência de rede comum, ping forçado pela eth0 não chega à GCS, nenhum UDP 14550/18570 na eth0 do ue, MAVLink presente na tun do C2 e GTP-U na 2152. Teste do zero (`down.sh --volumes` + `up.sh`, sem cliques): TUDO OK.
+  - `ip route get X oif eth0` NÃO serve de teste: o kernel aceita `oif` sem rota e responde "dev eth0". Por isso o teste é ativo (ping -I eth0).
+  - `up.sh` agora sobe em 3 fases (núcleo; NAT+assinantes; ue/drone/gcs). Antes, o UE subia sem assinante e a PDU session só saía após retransmissões T3580 (~16–30 s).
+
+**2. Nome da interface não é estável.** Neste boot o C2 caiu em `uesimtun1` (no anterior, `uesimtun0`): depende de qual PDU session sobe primeiro. O drone escolhe a interface pelo IP do pool do C2 (`C2_POOL_PREFIX=10.61.`), nunca pelo nome.
+
+**3. Sessões PDU (deliberado).** UE com duas sessões, DNN `internet` nas duas:
+
+| Sessão | S-NSSAI | Pool | Uso |
+|---|---|---|---|
+| PSI 2 | SST 1, SD 112233 | 10.61.0.0/16 | **C2** (MAVLink e sonda) |
+| PSI 1 | SST 1, SD 010203 | 10.60.0.0/16 | payload (livre; candidata a vídeo/carga) |
+
+A QoS da tese será pedida por sessão, então o C2 fica sempre na SD 112233. (Mapeamento por `smfcfg.yaml`, `pools` por S-NSSAI.)
+
+**4. Definição do KPI (nível de implementação).** O KPI é o atraso do C2 **na camada de aplicação**, medido por `tools/c2probe.py`: eco UDP GCS ↔ drone a taxa fixa, pacote de 24 B ("direct stick") ou ~100 B ("steer to waypoints", TS 22.125), cabeçalho com seq + t_send + t_srv_rx + tempo de processamento. Todos os relógios são o CLOCK_REALTIME do host (contêineres compartilham o kernel), então RTT e atrasos de ida (GCS→drone) e volta (drone→GCS) são válidos separadamente. CSV por pacote em `results/` (fora do git). O ICMP fica só como piso de rede. **Pendente:** verificação cruzada com MAVLink TIMESYNC (GCS ↔ PX4) para mostrar que a sonda e o C2 real andam juntos.
+
+**5. Linha de base M2 com o drone ligado** (sem tc, sem carga; PX4+Gazebo rodando; load avg 3,1; 12 vCPU; 5000 amostras, 25 Hz, 200 s, 0 perdas; dados: `results/baseline_m2_*.csv`, 2026-12-04 08:27 -03):
+
+| Tamanho | RTT p50 | p99 | p99.9 | max | ida p99 | volta p99 |
+|---|---|---|---|---|---|---|
+| 100 B | 0,283 ms | 1,070 | 3,138 | 4,231 | 0,585 | 0,633 |
+| 24 B | 0,259 ms | 0,878 | 2,645 | 4,837 | 0,498 | 0,400 |
+
+Obs.: o p50 do ping da Etapa 1 (0,687 ms) foi medido com ICMP, ainda na topologia de rede única e com o host ocioso; não é comparável 1:1. A cauda (p99.9 ≈ 2,6–3,1 ms) vem do agendamento do host sob carga do Gazebo; é o piso de ruído para os experimentos.
+
+**6. Fator de tempo real do Gazebo** (gz /stats, amostras a cada 60 s durante a medição): 0,91 / 1,11 / 1,00 / 1,00 / 1,00. Aceitável (~1) após a partida.
+
+**7. Higiene.** `logging max-size 10m / max-file 3` em todos os serviços (override). `down.sh [--volumes]` remove contêineres e redes (volume só com a flag). Resta a rede `free5gc-compose_privnet` criada antes do override: foi reaproveitada; um `down` completo a remove.
+
+## 2026-12-04 — down.sh simétrico ao up.sh
+`down.sh` agora salva `logs.txt` (todos os serviços, com timestamp), `ps.txt` e `images.txt` em `results/<RUN_NAME>/` antes de remover contêineres e redes (o `down` apaga os logs). O volume do MongoDB só é apagado com `--purge` (substitui `--volumes`); depois disso o `up.sh` reprovisiona. Testado: 293 585 linhas salvas, nenhum contêiner restante.

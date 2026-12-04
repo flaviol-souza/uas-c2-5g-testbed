@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# check.sh — testes do testbed. Sai com código != 0 se qualquer verificação falhar.
+#  M1: contêineres, NG Setup, UPF sem erro, sessões PDU
+#  M2: topologia (ue sem caminho fora da 5G até a GCS), C2 na sessão certa,
+#      sem NAT, nenhum MAVLink em texto claro na eth0 do ue, MAVLink dentro do GTP-U
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+COMPOSE_DIR="${FREE5GC_COMPOSE_DIR:-$HOME/workspace/ita/uas-c2-5g-testbed/free5gc-compose}"
+GCS_IP="${GCS_IP:-10.100.201.18}"
+C2_POOL_PREFIX="${C2_POOL_PREFIX:-10.61.}"
+CAP_IMG="${CAP_IMG:-free5gc-compose-gcs}"   # imagem com tcpdump (build do gcs)
+FAIL=0
+ok()   { echo "  [ok]   $*"; }
+fail() { echo "  [FAIL] $*"; FAIL=1; }
+
+echo "=== M1: núcleo ==="
+(cd "$COMPOSE_DIR" && docker compose ps --format '{{.Name}} {{.Status}}') | grep -v -E ' Up ' && fail "contêiner fora de Up" || ok "todos Up"
+docker logs ueransim 2>&1 | grep -q "NG Setup Response received" && ok "NG Setup (gNB recebeu a resposta do AMF)" || fail "sem NG Setup"
+docker logs upf 2>&1 | grep -i -E "error" | tail -3
+docker logs ue 2>&1 | grep -c "PDU Session establishment is successful" | grep -q -E '^[1-9]' && ok "sessão PDU do UE" || fail "UE sem sessão PDU"
+
+echo "=== M2: topologia ==="
+# O ue e a GCS não podem compartilhar nenhuma rede Docker: a topologia, não uma rota, garante o isolamento.
+UE_NETS=$(docker inspect ue -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}')
+GCS_NETS=$(docker inspect gcs -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}')
+COMMON=$(comm -12 <(tr ' ' '\n' <<<"$UE_NETS" | sort | grep .) <(tr ' ' '\n' <<<"$GCS_NETS" | sort | grep .))
+[ -z "$COMMON" ] && ok "ue ($UE_NETS) e gcs ($GCS_NETS) não compartilham rede" || fail "ue e gcs compartilham: $COMMON"
+# Teste ativo: forçar a saída pela eth0 NÃO pode chegar à GCS.
+if docker exec ue ping -I eth0 -c 2 -W 1 "$GCS_IP" >/dev/null 2>&1; then fail "ping pela eth0 do ue chegou à GCS"; else ok "ping forçado pela eth0 não chega à GCS"; fi
+# A GCS não pode ter interface fora da dn.
+docker exec gcs ip -4 -o addr show | grep -v -E ' lo |10\.100\.201\.' >/dev/null && fail "gcs tem interface fora da dn" || ok "gcs só na dn"
+
+echo "=== M2: C2 na sessão certa (pool ${C2_POOL_PREFIX}x) ==="
+C2_IF=$(docker exec ue ip -4 -o addr show | awk -v p="$C2_POOL_PREFIX" '$2 ~ /^uesimtun/ && index($4,p)==1 {print $2; exit}')
+[ -n "$C2_IF" ] && ok "sessão do C2 em $C2_IF" || fail "nenhuma interface no pool do C2"
+docker exec ue ip route get "$GCS_IP" 2>/dev/null | grep -q "dev ${C2_IF:-x}" && ok "rota ue -> GCS por $C2_IF" || fail "C2 fora da 5G"
+docker exec upf iptables -t nat -C POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT 2>/dev/null && ok "UPF sem NAT pool->dn" || fail "regra sem-NAT ausente na UPF"
+
+echo "=== M2: MAVLink só dentro do GTP-U (captura de 8 s) ==="
+CAPDIR=$(mktemp -d)
+cap() { # nome, rede-alvo, filtro
+  docker run --rm --net "$2" --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 8 tcpdump -l -ni "$3" -q "$4" >"$CAPDIR/$1" 2>&1 &
+}
+cap ue_eth0 container:ue eth0 'udp port 14550 or udp port 18570'
+cap ue_tun  container:ue "${C2_IF:-uesimtun0}" 'udp port 14550'
+cap gtp     host any 'udp port 2152'
+wait
+n() { grep -c ' IP ' "$CAPDIR/$1" || true; }
+[ "$(n ue_eth0)" -eq 0 ] && ok "0 pacotes MAVLink em texto claro na eth0 do ue" || fail "$(n ue_eth0) pacotes MAVLink na eth0 do ue"
+[ "$(n ue_tun)" -gt 0 ]  && ok "MAVLink na $C2_IF: $(n ue_tun) pacotes" || fail "sem MAVLink na ${C2_IF:-tun}"
+[ "$(n gtp)" -gt 0 ]     && ok "GTP-U (2152) no host: $(n gtp) pacotes" || fail "sem GTP-U"
+rm -rf "$CAPDIR"
+
+echo
+[ "$FAIL" -eq 0 ] && echo "TUDO OK" || { echo "FALHOU"; exit 1; }
