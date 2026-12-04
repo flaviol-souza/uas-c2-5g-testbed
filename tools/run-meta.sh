@@ -62,7 +62,7 @@ done
 echo "--- C2 telemetry profile (drone)"
 docker exec drone cat /tmp/telemetry_profile.txt 2>/dev/null || echo "telemetry_profile=n/a (drone is down)"
 echo "--- testbed containers (id, cpuset)"
-echo "c2_cpuset=${C2_CPUSET:-none}"
+echo "c2_cpuset_net=${C2_CPUSET_NET:-none} c2_cpuset_sim=${C2_CPUSET_SIM:-none}"
 for c in $(docker ps -q --no-trunc --filter label=com.docker.compose.project=free5gc-compose 2>/dev/null); do
   echo "testbed_container=$c $(docker inspect -f '{{.Name}} cpuset={{.HostConfig.CpusetCpus}}' "$c")"
 done

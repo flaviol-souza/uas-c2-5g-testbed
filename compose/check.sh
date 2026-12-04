@@ -68,6 +68,21 @@ docker exec upf tc qdisc show 2>/dev/null | grep -q -E "htb|netem|tbf" && fail "
 NONRLS=$(docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN --entrypoint timeout "$CAP_IMG" 4 tcpdump -ni "$RAN_IF" -q 'ip and not (udp port 4997)' 2>/dev/null | grep -c ' IP ' || true)
 [ "$NONRLS" -eq 0 ] && ok "ran link only with RLS (0 non-RLS IP packets in 4 s)" || fail "$NONRLS non-RLS IP packets on the ran (e.g. Gazebo multicast)"
 
+echo "=== Run configuration: CPU sets and telemetry profile ==="
+# CPU sets must be exactly the requested ones (empty when pinning is off).
+CPUSET_BAD=0
+for c in ueransim cell ue gcs upf drone; do
+  want="$C2_CPUSET_NET"; [ "$c" = "drone" ] && want="$C2_CPUSET_SIM"
+  got=$(docker inspect -f '{{.HostConfig.CpusetCpus}}' "$c" 2>/dev/null || echo "?")
+  if [ "$got" != "$want" ]; then fail "cpuset of $c is '$got', requested '$want'"; CPUSET_BAD=1; fi
+done
+[ "$CPUSET_BAD" -eq 0 ] && ok "cpusets as requested (net='${C2_CPUSET_NET:-none}', sim='${C2_CPUSET_SIM:-none}')"
+# The telemetry profile applied by the drone must be the requested one.
+WANT_PROFILE="${C2_TELEMETRY_PROFILE:-waypoints}"
+GOT_PROFILE=$(docker exec drone sh -c 'head -1 /tmp/telemetry_profile.txt' 2>/dev/null | sed -n 's/^profile=\([^ ]*\).*/\1/p')
+[ "$GOT_PROFILE" = "$WANT_PROFILE" ] && ok "telemetry profile '$GOT_PROFILE'" \
+  || fail "telemetry profile applied '${GOT_PROFILE:-none}', requested '$WANT_PROFILE'"
+
 echo "=== CPU power mode ==="
 if "$C2_ROOT/host/perf-mode.sh" verify >/dev/null 2>&1; then ok "performance governor and deep C-states disabled"
 elif [ "${C2_REQUIRE_PERF:-0}" = "1" ]; then fail "perf-mode not applied (C2_REQUIRE_PERF=1): run host/perf-mode.sh set"

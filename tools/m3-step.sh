@@ -63,6 +63,12 @@ cell setup --ue-ip "$UE_RAN_IP" --rate-down 1000000 --rate-up 1000000 --queue-li
 docker run --rm --pid host -v "$ROOT/tools":/tools:ro -v "$OUT":/out --entrypoint python3 "$CAP_IMG" \
   /tools/procload.py --interval 1 --duration $((TRACE_S + 10)) --out /out/procload.csv >/dev/null 2>&1 &
 PLD=$!
+# Gazebo real-time factor every 10 s during the trace (one line per sample: epoch_s value)
+( for _ in $(seq 1 $((TRACE_S / 10))); do
+    v=$(docker exec drone bash -c 'timeout 5 gz topic -e -n 1 -t /stats 2>&1 | grep real_time_factor' | awk '{print $2}')
+    echo "$(date +%s) ${v:-n/a}"; sleep 10
+  done > "$OUT/rtf_during.txt" 2>&1 ) &
+RTF=$!
 docker run --rm --net container:ueransim --cap-add NET_RAW --cap-add NET_ADMIN -v "$OUT":/out --entrypoint timeout \
   "$CAP_IMG" $((TRACE_S + 20)) tcpdump -i "$GNB_RAN_IF" -s 0 -w /out/ran_rls.pcap 'udp port 4997' >/dev/null 2>&1 &
 CAP=$!
@@ -73,10 +79,13 @@ CTL=$!
 probe --duration $((TRACE_S + 8)) --out "$GRES/probe.csv" > "$OUT/probe.txt" 2>&1 &
 PRB=$!
 RC=0
-wait "$CTL" || { echo "controller: run INVALID (rc=$?)"; RC=1; }
-wait "$PRB" || { echo "probe: run INVALID (rc=$?)"; RC=1; }
+INVALID=""      # instrument failures: the run is excluded by tools/m3-aggregate.py
+FLAGS=""        # failed results (tolerance, radio link failure): kept and flagged
+wait "$CTL" || { r=$?; echo "controller: run INVALID (rc=$r)"; RC=1; INVALID="$INVALID controller_rc=$r"; }
+wait "$PRB" || { r=$?; echo "probe: run INVALID (rc=$r)"; RC=1; INVALID="$INVALID probe_rc=$r"; }
 wait "$CAP" || true
 wait "$PLD" || true
+wait "$RTF" || true
 # PX4 log: with `px4 -d` the console is not on stdout, so take the SITL ULog (logged PX4_INFO/WARN
 # messages included) from the px4 working directory, and extract its text messages with pyulog.
 ULG=$(docker exec drone sh -c 'd=$(readlink /proc/$(pgrep -x px4 | head -1)/cwd); ls -t "$d"/log/*/*.ulg 2>/dev/null | head -1' || true)
@@ -92,7 +101,7 @@ RLF_AFTER=$(rlf_count)
 "$ROOT/tools/run-meta.sh" --thermal > "$OUT/meta_fim.txt"
 echo "real_time_factor=$(docker exec drone bash -c 'timeout 5 gz topic -e -n 1 -t /stats 2>&1 | grep real_time_factor' || echo n/a)" >> "$OUT/meta_fim.txt"
 echo "rlf_lines_before=$RLF_BEFORE rlf_lines_after=$RLF_AFTER" | tee "$OUT/rlf.txt"
-[ "$RLF_AFTER" -eq "$RLF_BEFORE" ] || { echo "WARNING: the UE/gNB logged a radio link loss"; RC=1; }
+[ "$RLF_AFTER" -eq "$RLF_BEFORE" ] || { echo "WARNING: the UE/gNB logged a radio link loss"; RC=1; FLAGS="$FLAGS radio_link_failure"; }
 
 cat "$OUT/cell_run.txt" "$OUT/probe.txt" | grep -E "^(CONTROLLER|SEND|sent|RTT)"
 
@@ -101,9 +110,15 @@ docker run --rm -v "$OUT":/out --entrypoint sh "$CAP_IMG" -c \
   "tshark -r /out/ran_rls.pcap -T fields -e frame.time_epoch -e ip.src -e frame.len -e udp.payload 2>/dev/null" \
   > "$OUT/ran_frames.tsv" || true
 python3 "$ROOT/tools/rls-types.py" "$OUT/ran_frames.tsv" | tee "$OUT/rls_types.txt"
-[ "$(wc -l < "$OUT/ran_frames.tsv")" -gt 100 ] || { echo "ERROR: ran capture empty ($GNB_RAN_IF); run INVALID"; RC=1; }
+[ "$(wc -l < "$OUT/ran_frames.tsv")" -gt 100 ] || { echo "ERROR: ran capture empty ($GNB_RAN_IF); run INVALID"; RC=1; INVALID="$INVALID ran_capture_empty"; }
 
-python3 -W ignore "$ROOT/tools/m3-analyze.py" "$OUT" || RC=1
-python3 "$ROOT/tools/m3-outliers.py" "$OUT" || RC=1
+python3 -W ignore "$ROOT/tools/m3-analyze.py" "$OUT" || { RC=1; FLAGS="$FLAGS step_outside_tolerance"; }
+python3 "$ROOT/tools/m3-outliers.py" "$OUT" || { RC=1; INVALID="$INVALID outlier_analysis_failed"; }
+{
+  if [ -z "$INVALID" ]; then echo "instrument_valid=1"; else echo "instrument_valid=0"; fi
+  echo "invalid_reasons=${INVALID# }"
+  echo "result_flags=${FLAGS# }"
+} > "$OUT/validity.txt"
+cat "$OUT/validity.txt"
 "$ROOT/tools/hash-results.sh" "$RUN" >/dev/null
 exit "$RC"

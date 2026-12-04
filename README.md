@@ -87,7 +87,7 @@ docker exec gcs python3 /gcs/smoke_test.py
 ./compose/down.sh                       # --purge also drops the MongoDB volume (up.sh re-provisions)
 ```
 
-`up.sh` runs in three phases, because the subscriber must exist before the UE registers: (1) core and gNB; (2) subscriber provisioning; (3) cell controller, UE, drone, GCS. Options: `C2_CORE_ONLY=1`, `FREE5GC_SKIP_PROVISION=1`, `C2_PERF_MODE=1` (CPU performance mode), `C2_CPUSET=8-11` (pin the measurement containers), `C2_TELEMETRY_PROFILE=<profile>`.
+`up.sh` runs in three phases, because the subscriber must exist before the UE registers: (1) core and gNB; (2) subscriber provisioning; (3) cell controller, UE, drone, GCS. Options: `C2_CORE_ONLY=1`, `FREE5GC_SKIP_PROVISION=1`, `C2_PERF_MODE=1` (CPU performance mode), `C2_CPUSET_NET=4,5,10,11 C2_CPUSET_SIM=2,3,8,9` (pin the network path and the drone to separate whole physical cores; check `lscpu -e`), `C2_TELEMETRY_PROFILE=<profile>`.
 
 ## What `check.sh` verifies
 
@@ -96,6 +96,7 @@ docker exec gcs python3 /gcs/smoke_test.py
 - The C2 session is the one in `10.61.0.0/16`, the route to the GCS goes through it, and the UPF does not NAT UE traffic toward `dn`.
 - A capture shows **no** MAVLink in clear text on the UE's `eth0`, MAVLink on the C2 tunnel, and GTP-U (UDP/2152) on the host.
 - `tc` exists only on the gNB `ran` interface and `ifb0`; N3 and the UPF are not shaped; the `ran` link carries only RLS.
+- The CPU sets of the measurement containers are exactly the requested ones, and the drone applied the requested telemetry profile.
 
 ## Measuring C2 latency
 
@@ -139,10 +140,10 @@ RLS control (heartbeats, system information) is an emulator artifact. By default
 ## Measurement conditions
 
 - Always on AC power (the measuring scripts refuse to run on battery).
-- No browser or other heavy application on the host during measurements. For the cleanest runs, start `tools/quiet-session.sh` from a plain terminal and leave the machine alone. It runs the CPU-isolation test (`C2_CPUSET`) and the CPU power-mode blocks (`tools/perf-ab.sh`), both interleaved in the same boot.
+- No browser or other heavy application on the host during measurements. For the cleanest runs, start `tools/quiet-session.sh` from a plain terminal and leave the machine alone. It runs the CPU-isolation test (two CPU sets: network path and drone), the CPU power-mode blocks (`tools/perf-ab.sh`), the aggregates and the pinning verdict (`tools/isolation-verdict.py`, rule fixed in advance), all interleaved in the same boot.
 - Comparisons between conditions use repeated runs (3 to 5 per condition), interleaved A, B, A, B in the same boot, and at least 2 boots for published results.
 - Every run records host load per process (`tools/procload.py`), temperature, CPU frequency and governor, power source, container CPU sets and the telemetry profile.
-- Every results table is produced by a tool (`tools/m3-aggregate.py`), never by hand.
+- Every results table is produced by a tool (`tools/m3-aggregate.py`), never by hand. Runs with an instrument failure (probe or controller off rate, empty capture) are excluded and listed; failed results (step outside tolerance, radio link failure) stay in and are flagged.
 
 ## Data
 
@@ -173,6 +174,8 @@ Copy `compose/subscribers/drone-001.json`, change `ueId`, `permanentKeyValue`, `
 - RLS control is modelled by its mean rate only (see above).
 - Ubuntu 22.04 is used instead of the planned 24.04 (same 6.8 kernel).
 - Secure Boot must stay off, or DKMS-built modules must be signed. Keep `gcc-12` installed for DKMS rebuilds.
+- `cell`, `drone` and `ue` share another container's network namespace (`network_mode: service:...`). If `ueransim` or `ue` restarts, the dependents lose their network; `check.sh` catches this by requiring zero restarts.
+- The uplink data filter on `ifb0` matches any source, which is correct for one UE only; M4a needs one filter per UE (by source IP).
 - `pyroute2` 0.9.5 and 0.9.7 fail to change a `netem` rate (`ERANGE`); the controller uses the `tc` CLI (`docs/upstream/pyroute2-netem-erange.md`).
 
 ## License

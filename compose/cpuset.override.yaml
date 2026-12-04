@@ -1,17 +1,22 @@
-# cpuset.override.yaml - optional CPU pinning of the measurement containers.
-# Loaded by compose/env.sh only when C2_CPUSET is set (e.g. C2_CPUSET=8-11).
-# Pins gNB, cell controller, UE, drone, GCS and UPF to those cores. It does NOT keep other host
-# processes (browser, desktop) off those cores: that needs root-level cgroup or isolcpus changes.
+# cpuset.override.yaml - optional CPU pinning, in two separate sets.
+# Loaded by compose/env.sh only when BOTH C2_CPUSET_NET and C2_CPUSET_SIM are set.
+#   C2_CPUSET_NET: network path (gNB, cell controller, UE, UPF, GCS)
+#   C2_CPUSET_SIM: drone (PX4 + Gazebo, the heaviest load)
+# Keeping them apart avoids concentrating the CPU contention the test is about. Give each set WHOLE
+# physical cores (both SMT siblings; check `lscpu -e`), and never split a core between the sets.
+# On the lab host (i7-10750H, 6 cores x 2 threads, siblings n and n+6): NET = 4,5,10,11; SIM = 2,3,8,9.
+# Limitation: this keeps the testbed on its cores, but does NOT keep other host processes off them;
+# that needs root-level cgroup changes for the desktop session or the isolcpus boot parameter.
 services:
   ueransim:
-    cpuset: "${C2_CPUSET}"
+    cpuset: "${C2_CPUSET_NET}"
   cell:
-    cpuset: "${C2_CPUSET}"
+    cpuset: "${C2_CPUSET_NET}"
   ue:
-    cpuset: "${C2_CPUSET}"
-  drone:
-    cpuset: "${C2_CPUSET}"
+    cpuset: "${C2_CPUSET_NET}"
   gcs:
-    cpuset: "${C2_CPUSET}"
+    cpuset: "${C2_CPUSET_NET}"
   free5gc-upf:
-    cpuset: "${C2_CPUSET}"
+    cpuset: "${C2_CPUSET_NET}"
+  drone:
+    cpuset: "${C2_CPUSET_SIM}"

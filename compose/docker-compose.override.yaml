@@ -8,7 +8,7 @@
 # UE PDU sessions (deliberate decision, see logbook):
 #   slice SST1/SD 112233 -> pool 10.61.0.0/16 : C2      (MAVLink and probe)
 #   slice SST1/SD 010203 -> pool 10.60.0.0/16 : payload (unused for now)
-# NAT: the UPF does NOT masquerade UE-pool -> dn (rule applied by up.sh); the GCS sees the drone's real IP.
+# NAT: the UPF does NOT masquerade UE-pool -> dn (rule in the UPF's own command, below); the GCS sees the drone's real IP.
 
 x-log: &log
   driver: json-file
@@ -18,10 +18,12 @@ services:
   free5gc-upf:
     logging: *log
     # No NAT for UE-pool -> dn: the GCS sees the drone's real IP. The rule lives in the UPF's own
-    # command (-I = before MASQUERADE), so it survives a container restart.
+    # command (-I = before MASQUERADE), so it survives a container restart; -C first makes it
+    # idempotent if the container's network namespace survives the restart.
     command: >
       bash -c "./upf-iptables.sh &&
-      iptables -t nat -I POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT &&
+      { iptables -t nat -C POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT 2>/dev/null ||
+        iptables -t nat -I POSTROUTING -s 10.60.0.0/15 -d 10.100.201.0/24 -j ACCEPT; } &&
       ./upf -c ./config/upfcfg.yaml"
     networks:
       dn:
