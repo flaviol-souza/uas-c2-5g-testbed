@@ -21,6 +21,7 @@ Subcommands (run in the `cell` container, gNB netns):
   setup    --ue-ip IP[@CELL] (repeatable; default cell 1) [--cells K] [--queue-limit 50]
            [--rate-down BPS] [--rate-up BPS]       (the rates apply to every cell)
   run      --trace CSV --duration S [--dt 0.1] [--cell N] --out CSV   (trace-driven controller)
+           [--cell-trace N:CSV:OUT ...]    more cells in the same loop (one tc update per cell per change)
   teardown
   show
 
@@ -197,10 +198,24 @@ def pct(v, p):
 
 
 def run(a):
-    rows = load_trace(a.trace)
-    for _, d, u in rows:
-        if d < MIN_RATE_BPS or u < MIN_RATE_BPS:
-            sys.exit(f"rate below the floor of {MIN_RATE_BPS} b/s (risk of losing RLS heartbeats)")
+    # Cells driven by this controller: the primary one (--trace/--cell/--out) and any --cell-trace N:CSV:OUT.
+    drive = []
+    if a.trace:
+        drive.append((a.cell, a.trace, a.out))
+    for spec in a.cell_trace or []:
+        n, trace, out = spec.split(":", 2)
+        drive.append((int(n), trace, out))
+    if not drive:
+        sys.exit("run needs --trace/--out or at least one --cell-trace N:CSV:OUT")
+    if len({n for n, _, _ in drive}) != len(drive):
+        sys.exit("a cell may be driven by only one trace")
+    cells = []
+    for n, trace, out in drive:
+        rows = load_trace(trace)
+        for _, d, u in rows:
+            if d < MIN_RATE_BPS or u < MIN_RATE_BPS:
+                sys.exit(f"rate below the floor of {MIN_RATE_BPS} b/s (risk of losing RLS heartbeats)")
+        cells.append({"n": n, "rows": rows, "out": out, "prev": None, "log": []})
     dev = ran_iface()
 
     def apply(ifname, parent, handle, bps):
@@ -209,12 +224,10 @@ def run(a):
         sh("tc", "qdisc", "change", "dev", ifname, "parent", parent, "handle", handle,
            *netem_args(bps, a.queue_limit))
 
-    n = int(a.duration / a.dt)
+    n_ticks = int(a.duration / a.dt)
     dt_ns = int(a.dt * 1e9)
     t0 = clock() + 200_000_000
-    prev = None
-    log = []   # tick, due_ns, actual_ns, down, up, applied, call_us
-    for k in range(n):
+    for k in range(n_ticks):
         due = t0 + k * dt_ns
         while True:
             rem = due - clock()
@@ -222,34 +235,38 @@ def run(a):
                 break
             time.sleep(min(rem / 1e9, 0.005) if rem > 2_000_000 else 0)
         actual = clock()
-        down, up = value_at(rows, k * a.dt)
-        down_eff = data_rate(down, CTRL_BPS_DOWN, a.control)
-        up_eff = data_rate(up, CTRL_BPS_UP, a.control)
-        applied = 0
-        call_us = 0.0
-        if (down, up) != prev:
-            c0 = clock()
-            apply(dev, f"1:{cell_class(a.cell)}", cell_handle(1, a.cell), down_eff)
-            apply("ifb0", f"2:{cell_class(a.cell)}", cell_handle(2, a.cell), up_eff)
-            call_us = (clock() - c0) / 1e3
-            applied = 1
-            prev = (down, up)
-        log.append((k, due, actual, down, up, applied, call_us, down_eff, up_eff))
+        for c in cells:
+            down, up = value_at(c["rows"], k * a.dt)
+            down_eff = data_rate(down, CTRL_BPS_DOWN, a.control)
+            up_eff = data_rate(up, CTRL_BPS_UP, a.control)
+            applied = 0
+            call_us = 0.0
+            if (down, up) != c["prev"]:
+                c0 = clock()
+                apply(dev, f"1:{cell_class(c['n'])}", cell_handle(1, c["n"]), down_eff)
+                apply("ifb0", f"2:{cell_class(c['n'])}", cell_handle(2, c["n"]), up_eff)
+                call_us = (clock() - c0) / 1e3
+                applied = 1
+                c["prev"] = (down, up)
+            c["log"].append((k, due, actual, down, up, applied, call_us, down_eff, up_eff))
 
+    log = cells[0]["log"]
     span = (log[-1][2] - log[0][2]) / 1e9
-    got = (n - 1) / span if span > 0 else float("inf")
+    got = (n_ticks - 1) / span if span > 0 else float("inf")
     want = 1.0 / a.dt
     dev_rate = abs(got - want) / want
     late = [(r[2] - r[1]) / 1e6 for r in log]
-    calls = [r[6] for r in log if r[5]]
-    with open(a.out, "w") as f:
-        f.write("tick,due_ns,actual_ns,down_bps,up_bps,applied,call_us,down_eff_bps,up_eff_bps\n")
-        for r in log:
-            f.write(",".join(str(x) for x in r) + "\n")
-    print(f"CONTROLLER: ticks={n} dt={a.dt}s duration={span:.2f}s achieved_rate={got:.3f}Hz (requested {want:.3f}) "
+    calls = [r[6] for c in cells for r in c["log"] if r[5]]
+    for c in cells:
+        with open(c["out"], "w") as f:
+            f.write("tick,due_ns,actual_ns,down_bps,up_bps,applied,call_us,down_eff_bps,up_eff_bps\n")
+            for r in c["log"]:
+                f.write(",".join(str(x) for x in r) + "\n")
+    print(f"CONTROLLER: ticks={n_ticks} dt={a.dt}s duration={span:.2f}s achieved_rate={got:.3f}Hz (requested {want:.3f}) "
           f"deviation={100 * dev_rate:.2f}% tick_delay p99={pct(late, 99):.3f} max={max(late):.3f} ms "
           f"| changes_applied={len(calls)} call p99={pct(calls, 99) if calls else 0:.0f} us "
-          f"| queue_limit={a.queue_limit} pkts | control={a.control} | t0_monotonic_ns={t0}")
+          f"| queue_limit={a.queue_limit} pkts | control={a.control} | cells={','.join(str(c['n']) for c in cells)} "
+          f"| t0_monotonic_ns={t0}")
     if dev_rate > a.tol:
         print(f"ERROR: update rate {got:.3f} Hz deviates {100 * dev_rate:.1f}% from the requested one; run INVALID.",
               file=sys.stderr)
@@ -268,14 +285,16 @@ if __name__ == "__main__":
     s.add_argument("--control", choices=("bypass", "shared"), default="bypass",
                    help="bypass: RLS control outside the data queue, rate subtracted; shared: old model")
     r = sub.add_parser("run")
-    r.add_argument("--trace", required=True)
+    r.add_argument("--trace", help="trace of the primary cell (--cell); stats and the self-check use this cell")
+    r.add_argument("--cell-trace", action="append", metavar="N:CSV:OUT",
+                   help="trace and log of one more cell, driven in the same loop (repeatable)")
     r.add_argument("--duration", type=float, required=True)
     r.add_argument("--dt", type=float, default=0.1)
     r.add_argument("--queue-limit", type=int, default=50)
     r.add_argument("--cell", type=int, default=1, help="cell whose capacity the trace drives")
     r.add_argument("--tol", type=float, default=0.05)
     r.add_argument("--control", choices=("bypass", "shared"), default="bypass")
-    r.add_argument("--out", required=True)
+    r.add_argument("--out", help="log of the primary cell")
     sub.add_parser("teardown")
     sub.add_parser("show")
     a = p.parse_args()

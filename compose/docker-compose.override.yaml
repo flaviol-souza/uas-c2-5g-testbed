@@ -93,6 +93,26 @@ services:
       - ueransim
       - free5gc-amf
 
+  # --- ue2 (M4a test (b) only): second UE with one PDU session (C2 slice), no drone. Started and removed by
+  # tools/m4a-isolation.sh (profile m4a: `up.sh` never starts it). ---
+  ue2:
+    container_name: ue2
+    profiles: ["m4a"]
+    image: free5gc/ueransim:${FREE5GC_ADDITIONAL_IMAGE_TAG:-v4.3.0}
+    command: ./nr-ue -c ./config/uecfg.yaml
+    volumes:
+      - ${C2_TESTBED_DIR}/compose/uecfg-ue2.yaml:/ueransim/config/uecfg.yaml
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "/dev/net/tun"
+    logging: *log
+    networks:
+      ran: {}
+    depends_on:
+      - ueransim
+      - free5gc-amf
+
   # --- Drone: PX4 SITL + Gazebo Harmonic, in the UE network namespace ---
   drone:
     container_name: drone

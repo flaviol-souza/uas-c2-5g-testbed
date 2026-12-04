@@ -3,7 +3,8 @@
 
   baseline  <run>...                   between-run SD of p50 and p99 of the RTT over the 1 Mb/s windows
                                        of step-trace runs (windows [2,30) s and [62,90) s of the trace)
-  isolation <test_run> <control_run>...  not used here; see tools/m4a-isolation.sh (pairs)
+  isolation <results_dir> <pairs.txt>   verdict of tools/m4a-isolation.sh: per test (a, b), Delta = metric(step run) -
+                                       metric(control run) over trace window [30+guard, 60) s, 5 pairs
 
 Window = [start + GUARD_S, end) in seconds from the controller's t0 (cell_run.txt), the same clock and
 the same guard as tools/m3-analyze.py. p50 = median, p99 = nearest rank as `pct` in m3-analyze.py.
@@ -16,6 +17,10 @@ import sys
 from pathlib import Path
 
 GUARD_S = 2.0
+# Thresholds 2*SD, FIXED in logbook.md (2026-12-04, "M4a step 2: isolation criterion") before the test:
+LIMIT_P50_MS = 0.0186
+LIMIT_P99_MS = 0.3957
+B_WINDOW = (30, 60)    # B at 100 kb/s in the step run
 
 
 def pct(v, p):
@@ -51,10 +56,48 @@ def baseline(runs):
     return res, sd50, sd99
 
 
+def isolation(results, pairs_file):
+    results = Path(results)
+    tests = {}
+    for line in open(pairs_file):
+        t, k, ctl, step = line.split()
+        tests.setdefault(t, []).append((int(k), ctl, step))
+    out = []
+    for t in sorted(tests):
+        rows, inconclusive = [], False
+        for k, ctl, step in tests[t]:
+            if ctl == "INVALID":
+                inconclusive = True
+                out.append(f"test ({t}) pair {k}: no valid pair (both attempts invalid)")
+                continue
+            c = window_stats(results / ctl, *B_WINDOW)
+            s_ = window_stats(results / step, *B_WINDOW)
+            rows.append((k, s_["p50"] - c["p50"], s_["p99"] - c["p99"], c, s_))
+            out.append(f"test ({t}) pair {k}: control p50={c['p50']:.4f} p99={c['p99']:.4f} n={c['n']} | "
+                       f"step p50={s_['p50']:.4f} p99={s_['p99']:.4f} n={s_['n']} | "
+                       f"d50={s_['p50'] - c['p50']:+.4f} d99={s_['p99'] - c['p99']:+.4f} ms")
+        if len(rows) < 5:
+            inconclusive = True
+        d50 = [r[1] for r in rows]
+        d99 = [r[2] for r in rows]
+        m50, m99 = (st.mean(d50), st.mean(d99)) if rows else (float("nan"),) * 2
+        ok50, ok99 = abs(m50) <= LIMIT_P50_MS, abs(m99) <= LIMIT_P99_MS
+        out.append(f"test ({t}): mean d50 = {m50:+.4f} ms (limit {LIMIT_P50_MS}) {'PASS' if ok50 else 'FAIL'}; "
+                   f"mean d99 = {m99:+.4f} ms (limit {LIMIT_P99_MS}) {'PASS' if ok99 else 'FAIL'}; "
+                   f"SD of d50 = {st.stdev(d50) if len(d50) > 1 else float('nan'):.4f}, "
+                   f"SD of d99 = {st.stdev(d99) if len(d99) > 1 else float('nan'):.4f}")
+        out.append(f"VERDICT test ({t}): " + ("INCONCLUSIVE (fewer than 5 valid pairs)" if inconclusive
+                                              else ("ISOLATED" if ok50 and ok99 else "NOT ISOLATED")))
+    print("\n".join(out))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] != "baseline":
+    if len(sys.argv) >= 4 and sys.argv[1] == "isolation":
+        isolation(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 3 and sys.argv[1] == "baseline":
+        res, sd50, sd99 = baseline(sys.argv[2:])
+        print(json.dumps(res, indent=1))
+        print(f"SD_p50 = {sd50:.4f} ms (largest of the two windows) -> threshold 2*SD = {2 * sd50:.4f} ms")
+        print(f"SD_p99 = {sd99:.4f} ms (largest of the two windows) -> threshold 2*SD = {2 * sd99:.4f} ms")
+    else:
         sys.exit(__doc__)
-    res, sd50, sd99 = baseline(sys.argv[2:])
-    print(json.dumps(res, indent=1))
-    print(f"SD_p50 = {sd50:.4f} ms (largest of the two windows) -> threshold 2*SD = {2 * sd50:.4f} ms")
-    print(f"SD_p99 = {sd99:.4f} ms (largest of the two windows) -> threshold 2*SD = {2 * sd99:.4f} ms")

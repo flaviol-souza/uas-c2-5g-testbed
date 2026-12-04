@@ -628,3 +628,9 @@ SD used = the **larger** of the two windows (a looser threshold; the choice is f
 - **|mean Δp50| ≤ 0.0186 ms**,
 - **|mean Δp99| ≤ 0.3957 ms**.
 All 10 runs of a test must be instrument-valid (`validity.txt`); an invalid run is replaced by repeating the pair, and the replaced pair stays in `results/` as `DESCARTADA_<run>`. The 5 individual Δ and their SD are reported as well. Note: the SD of one Δ is about √2 times the SD of a single run, so the mean of 5 Δ has an expected scatter of about 0.63·SD under no interference; the 2·SD limit is therefore not loose for p50.
+
+## 2026-12-04 — M4a step 2: test tooling prepared (no isolation run yet)
+- `cellctl.py run` drives several cells in one loop: `--cell-trace N:CSV:OUT` (repeatable) next to the primary `--trace/--cell/--out`. Checked live: two cells, B stepping, 2 changes applied, `tc` call p99 2.4 ms, update rate deviation 0.00%.
+- `ue2`: subscriber `compose/subscribers/ue2-001.json` (IMSI …002, provisioned with the others), `compose/uecfg-ue2.yaml` (one PDU session, C2 slice), compose service `ue2` under profile `m4a` (`up.sh` never starts it, `check.sh` still sees 16 containers). Checked live: registers, gets 10.61.0.2, `c2probe` from the GCS reaches it through cell B (RTT p50 3.56 ms = 1 Mb/s prediction) and the drone probe through cell A is unchanged with two cells configured (p50 3.57 ms, 0 loss).
+- `tools/m4a-isolation.sh [pairs=5] [prefix]`: tests (a) and (b), pairs control/step interleaved, a new session per run, invalid pair renamed `DESCARTADA_<run>` and repeated once, `*_pairs.txt` records the pairs, verdict by `tools/m4a-stats.py isolation` with the limits above hard-coded. Start: `nohup tools/m4a-isolation.sh 5 > results/m4a-isolation.log 2>&1 &` on a quiet host; estimated 90 min (20 runs of about 4.5 min).
+- The infrastructure checks above were done by hand, with no pair data produced: `results/m4a_step2_infra_check_down/` holds only the stack logs.
