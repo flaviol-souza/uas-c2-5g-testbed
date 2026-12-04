@@ -583,3 +583,14 @@ de0f39e9a96101fdb4eb1779e823db89cd973ec31aa90281ba7ec156fefe03b6  data-iso-iso_2
 28522155d55ca1306b0874e62a400b0cf34b3f43df194d11457d897e7f0ac52c  data-iso-perf_ab_blocks_2026-12-04.tar.gz
 e4f8fba8af1fce32c544e88308b2702e9f40edfc42e5a6a007791c59db445d4d  data-iso-session.tar.gz
 ```
+
+## 2026-12-04 — M4a step 1: K cells and per-UE filters in `cellctl.py`
+**Changed.** `cellctl.py setup --cells K` (1..9) builds, on the gNB `ran` egress and on `ifb0`, one HTB class per cell (`<root>:<100+n>`, each with its own `netem rate R limit N` leaf), the RLS control class (`:20`, outside every cell) and the default class (`:30`). Every cell class has `rate = ceil` (1 Gb/s, never the limit; the parent is K Gb/s), so a class cannot borrow from a sibling. UE placement: `--ue-ip IP[@CELL]`, repeatable, one filter per UE: downlink by destination IP on the `ran` egress, uplink on `ifb0` by **source** IP (the `match ip dst 0.0.0.0/0` filter is gone; the README limitation was replaced). `run` got `--cell N` (default 1) for the cell whose capacity the trace drives. Per-cell traces and the cell plan belong to steps 2–3.
+**Checked.** `setup --cells 3` on the live stack: 3 netem leaves per direction, uplink filter matches `0a64ca03` (10.100.202.3) at offset 12 (source address).
+**K = 1 regression.** `check.sh` ALL OK. One step run (`m4a_s1_reg_1`, same protocol as `m3_rep_*`): errors against the prediction +0.2%, +0.2%, +0.9%; M3 runs (5): step 1 −1.4…+0.1%, step 2 +0.1…+0.5%, step 3 −1.3…+0.3%. Steps 1 and 2 are inside the M3 range. **Step 3 is not**: +0.9% is 0.6 percentage points above the M3 maximum (0.03 ms on a 3.14 ms prediction; one run, so no spread of its own). Not explained yet. This run was **not** on a quiet host (chrome and kirocrew-desktop were running, 9 of 11 outliers classed "probable: host load"); the run is valid (`instrument_valid=1`), 0 probe losses.
+
+## 2026-12-04 — M4a step 1: acceptance rule for the K = 1 regression (fixed BEFORE running)
+Correction to the previous entry: "inside the M3 min–max range" is the wrong rule (a new exchangeable run falls outside the range of 5 with probability about 1/3), so the +0.9% of the single run is not evidence of a regression by itself. Rule: K = 1, 5 runs (`tools/m3-repeat.sh 1 5 m4a_s1_reg`), quiet host, all instrument-valid. Per step, with the error = (added − predicted)/predicted:
+- (a) the mean error of the 5 runs is within ±2%;
+- (b) |mean_M4a − mean_M3| ≤ 2·SD_M3, with mean and SD from `m3_rep_2026-12-04_aggregate.md`: step 1 −0.43% ± 0.60 (limit 1.20 pp), step 2 +0.25% ± 0.15 (limit 0.30 pp), step 3 −0.39% ± 0.58 (limit 1.16 pp).
+The table comes from `m3-aggregate.py`. The single run `m4a_s1_reg_1` above is discarded from this test (host not quiet) and replaced by the 5 runs.
