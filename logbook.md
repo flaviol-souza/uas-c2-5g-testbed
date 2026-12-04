@@ -329,3 +329,17 @@ Pontos a tratar no projeto, levantados na revisão do desenho:
 3. **O tc molda os bytes encapsulados (RLS + UDP/IP), não o payload do usuário.** A sobrecarga entra na conta do item 1.
 4. **O atraso por fila depende do qdisc da folha** (tamanho da fila): fixar e registrar (por exemplo `bfifo limit`), em vez de deixar o padrão.
 5. O controlador deve medir e registrar a taxa de atualização realmente obtida (como a sonda), por causa do mesmo risco de falha silenciosa.
+
+## 2026-12-04 — Modo de energia da CPU: medida e decisão
+`tools/perf-ab.sh` (rodado por você no seu terminal; run `perf_ab_2026-12-04`; 100 B, 25 Hz, 200 s, taxa obtida 25,000 Hz nas 4 medições, 0 perdas, fator de tempo real 1,0001 e 0,9999):
+
+| Condição | RTT p50 | p99 | p99.9 | loopback p50 / p99 |
+|---|---|---|---|---|
+| A: como estava | 0,280 ms | 0,856 | 2,751 | 0,060 / 0,200 |
+| B: governador performance + C-states >10 µs desligados | 0,301 ms | 0,833 | 2,007 | 0,060 / 0,242 |
+| B − A | +0,021 | −0,023 | −0,744 | 0 / +0,042 |
+
+**Decisão:** o modo performance **não melhora a medida** além do ruído (p50 e p99 diferem menos que a variação do próprio loopback). A hipótese "o p50 subiu de 0,28 para 0,38 ms por causa dos C-states" não se sustenta: a mesma condição A deu p50 de 0,376 ms na linha de base de ontem e 0,280 ms hoje, ou seja, a variação **entre execuções** (≈0,1 ms no p50) é maior que o efeito dos C-states. Consequências: (1) `perf-mode` continua opcional e desligado por padrão; (2) (b) vale sempre: todo `meta.txt` registra o estado; (3) comparações no M3 devem ser entre condições medidas **em sequência no mesmo boot**, com repetições, e não contra a linha de base de outro dia; (4) a variação entre execuções precisa de uma estimativa própria (repetir a mesma condição N vezes) antes de atribuir qualquer diferença de ~0,1 ms ao tc. Limitação: um único par A/B; não exclui efeito pequeno (<0,05 ms).
+
+**Novo nos metadados (`tools/run-meta.sh`):** `ac_power` (tomada/bateria, via `/sys/class/power_supply`), temperatura das zonas térmicas e frequência real da CPU (média/máx.), gravadas no início (`meta.txt`) e no fim (`meta_fim*.txt`). Regra: **medir sempre na tomada**; `perf-ab.sh` e `m2-crosscheck.sh` recusam rodar na bateria (`--check-ac`). Registrada em `docs/DATA.md`.
+**Alerta térmico:** logo após o `down.sh`, com o stack parado, as zonas térmicas marcavam 87–88 °C (`x86_pkg_temp` 87 °C) e a frequência média 4,2 GHz (ac_power=online). Temperatura nessa faixa em repouso é alta e pode causar limitação térmica sob carga; comparar `meta.txt` e `meta_fim*.txt` nas próximas medições.

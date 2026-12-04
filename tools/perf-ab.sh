@@ -11,6 +11,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN="${1:-perf_ab_$(date +%Y-%m-%d)}"
 OUT="$ROOT/results/$RUN"
 mkdir -p "$OUT"
+"$ROOT/tools/run-meta.sh" --check-ac   # regra: medir sempre na tomada
 
 C2_IF=$(docker exec ue ip -4 -o addr show | awk '$2 ~ /^uesimtun/ && index($4,"10.61.")==1 {print $2; exit}')
 DRONE_IP=$(docker exec ue ip -4 -o addr show "$C2_IF" | awk '{print $4}' | cut -d/ -f1)
@@ -34,6 +35,7 @@ measure() { # condição
     echo "== condição $c: 5G, 100 B"
     docker exec gcs python3 /tools/c2probe.py client --dst "$DRONE_IP" --rate 25 --size 100 \
       --duration 200 --out "/results/$RUN/probe_$c.csv"
+    "$ROOT/tools/run-meta.sh" --thermal > "$OUT/meta_fim_$c.txt"
     echo "== fator de tempo real: $(docker exec drone bash -c 'timeout 5 gz topic -e -n 1 -t /stats 2>&1 | grep real_time_factor' || echo n/d)"
   } 2>&1 | tee "$OUT/summary_$c.txt"
 }

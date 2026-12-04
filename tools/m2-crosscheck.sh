@@ -17,6 +17,7 @@ OUT="$ROOT/results/$RUN"
 CAP_IMG="${CAP_IMG:-free5gc-compose-gcs}"
 GCS_RES="/results/$RUN"
 mkdir -p "$OUT"
+"$ROOT/tools/run-meta.sh" --check-ac   # regra: medir sempre na tomada
 
 C2_IF=$(docker exec ue ip -4 -o addr show | awk '$2 ~ /^uesimtun/ && index($4,"10.61.")==1 {print $2; exit}')
 DRONE_IP=$(docker exec ue ip -4 -o addr show "$C2_IF" | awk '{print $4}' | cut -d/ -f1)
@@ -60,6 +61,7 @@ phase B
 cleanup
 echo "== netem removido: $(docker exec drone tc qdisc show dev "$C2_IF" | head -1)"
 
+"$ROOT/tools/run-meta.sh" --thermal > "$OUT/meta_fim.txt"
 echo; for p in A B; do
   echo "--- fase $p"; grep -E "^(ENVIO|RTT |TIMESYNC|RTT MAVLink)" "$OUT/probe_$p.txt" "$OUT/timesync_$p.txt" | sed 's|^.*/||'
 done

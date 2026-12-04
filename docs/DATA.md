@@ -12,6 +12,12 @@ Not used, on purpose: a separate data repository (extra upkeep) and Git LFS (quo
 
 `results/` is git-ignored. Raw data never enters git history.
 
+## Measurement conditions (rule)
+
+- **Always run on AC power.** On battery the firmware throttles the CPU, which changes latency as much as any experimental factor. `tools/perf-ab.sh` and `tools/m2-crosscheck.sh` refuse to run on battery (`tools/run-meta.sh --check-ac`).
+- Every run records, at the start (`meta.txt`) and at the end (`meta_fim*.txt`): AC state, thermal-zone temperatures, mean/max CPU frequency, CPU governor and C-states. Compare start and end to spot thermal throttling.
+- CPU performance mode (`host/perf-mode.sh`) is optional. Measured on 2026-12-04 it did not change the baseline beyond run-to-run noise (see `logbook.md`).
+
 ## Workflow after a measurement
 
 ```bash

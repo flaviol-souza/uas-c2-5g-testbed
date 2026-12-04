@@ -1,0 +1,20 @@
+date=2026-12-04T11:21:27-03:00
+uptime= 11:21:27 up 18:29,  1 user,  load average: 0,74, 0,85, 1,22
+git_commit=f2527897edcbe3ee398f59ccd85758b9d3c748ea
+git_dirty=0
+kernel=6.8.0-149-generic
+image_free5gc-compose-drone=sha256:9aa718aa54feb9a3d0b321e20b30e602aea905e8dd3dea37ec460088303fee80
+image_free5gc-compose-gcs=sha256:715db241c20e9d12bcafe8999419a8ac2e89ddb9f486e30c2695a5703167bfba
+--- cpu power
+cpu_model=Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz
+scaling_driver=intel_pstate
+governor=performance x12 
+intel_pstate_status=active
+no_turbo=0
+platform_profile=n/d
+cpuidle_driver=intel_idle cpuidle_governor=menu
+cstate_state0=POLL latency_us=0 disabled=0
+cstate_state1=C1_ACPI latency_us=1 disabled=0
+cstate_state2=C2_ACPI latency_us=151 disabled=1
+cstate_state3=C3_ACPI latency_us=1034 disabled=1
+perf_mode=applied
