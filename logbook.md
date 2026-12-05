@@ -645,3 +645,32 @@ Run: `tools/m4a-isolation.sh 5`, 2026-12-04 (finished 19:39 -03), 20 runs, all `
 
 Under the rule fixed beforehand the result is **NOT ISOLATED** in both tests, because of p50 only. Facts: (1) all 10 Δp50 are negative: A's median RTT is **lower** in the step run (by 0.06 and 0.10 ms, about 1.7% and 2.8% of 3.5 ms), not higher, which is not the signature of B's `tc change` or load leaking into A; (2) the p99 limits pass with a wide margin; (3) the SD of Δp50 is 0.053 and 0.066 ms, 5–7 times the SD of one run (0.0093), so the 0.0186 ms limit sits far below the pair-to-pair scatter. The control p50 mean (a 3.560, b 3.573) matches the 1 Mb/s p50 of the K=1 regression runs (3.554–3.592); the step p50 mean (a 3.501, b 3.474) is below it.
 **Causes, none tested:** (i) order: the control always runs first in a pair and the step second, so a drift between consecutive sessions is confounded with the condition; (ii) the step run changes the B netem leaf twice, which could change the timing of the A leaf's `tc change` calls in the same controller tick; (iii) chance (SD of Δ is large). The criterion is **not** changed after seeing the result. Proposed next experiment, not run: control-versus-control pairs (null Δ, 5 pairs) and a pair order swap (step first), to measure the order effect and the real null scatter of Δ before deciding what the isolation criterion can resolve.
+
+## 2026-12-05 — Step 2: verdict kept; rule 1 was mis-specified (by the owner); exploratory look at the pre-step window
+**Verdict kept as recorded:** test (a) and test (b) are **NOT ISOLATED under rule 1** (entry above). It is not changed.
+**Specification error in rule 1 (owner's, recorded as such):** the threshold took its SD from the five K = 1 regression runs, which underestimates the between-session variance of the pair statistic (SD of Δp50 in the test was 0.053 and 0.066 ms against 0.0093 ms for a single run, and the SD of a difference of two runs is at least √2 times larger). The design also had **no A/A null comparison** (control against control), so neither the order effect nor the scatter of Δ under "no effect" could be measured. Rule 2 below corrects both; rule 1's result stays valid as a result of rule 1.
+
+**EXPLORATORY (existing data only, not a test, no threshold).** Cell-A RTT in the window **before B's step**, trace [2, 30) s (B still at 1 Mb/s in both runs of a pair, so both runs are configured identically there), Δ = step − control, ms, from `tools/m4a-stats.py` window statistics over the 20 runs of `m4a_iso_2026-12-04`:
+
+| Test | Δp50 pairs 1–5 | mean Δp50 | Δp99 pairs 1–5 | mean Δp99 |
+|---|---|---|---|---|
+| (a) | −0.033, −0.056, −0.003, −0.080, +0.002 | −0.0339 (SD 0.0350) | −0.054, +0.227, −0.086, −0.100, +0.178 | +0.0331 (SD 0.1565) |
+| (b) | −0.069, −0.025, +0.001, −0.204, −0.113 | −0.0821 (SD 0.0806) | +0.394, +0.088, +0.025, −0.274, −0.632 | −0.0801 (SD 0.3892) |
+
+Reported fact only: a negative Δp50 offset **already exists before B changes** (4 of 5 pairs negative in each test; means −0.034 and −0.082 ms, against −0.059 and −0.100 ms in the step window).
+
+## 2026-12-05 — M4a step 2, rule 2 (DRAFT, NOT RUN; to be fixed by the owner's push before any run)
+**Purpose.** Separate three things rule 1 confounded: the effect of B's step on A, the effect of B's `tc change` calls themselves, and the order/host drift between consecutive sessions.
+**Session.** One quiet, unattended session, test (b) setup (A: drone at 1 Mb/s constant; B: `ue2` flow of 50 pkt/s × 100 B, 78.4 kb/s per direction), no CPU pinning, `tools/run-meta.sh --check-ac`. 15 pairs = **30 runs**, one new stack session per run (as `m4a-isolation.sh`), about 135 min. Pair kinds, run for k = 1..5 in the order null_k, sham_k, plain_k:
+1. **null**: control vs control (B constant at 1 Mb/s, no `tc change` in B). The two runs are identical in configuration.
+2. **step vs SHAM**: step = B trace 1 Mb/s → 100 kb/s → 1 Mb/s. **SHAM** = B stays at 1 Mb/s, but `cellctl` issues the same `tc qdisc change` calls on cell B (both directions) at the same instants (trace ticks 300 and 600) with the unchanged value (needs a `--sham` option in `cellctl run`; verified before the session by the `applied`/`call_us` columns of `cell_updates_B.csv` showing the same 2 calls per run in step and sham).
+3. **step vs plain control**: plain = B constant, no `tc change`.
+Order inside a pair (counterbalanced): in kinds 2 and 3 the step run goes first in k = 1, 3, 5 and second in k = 2, 4. In the null pairs "first" and "second" are the two consecutive runs in time.
+**Window and metrics.** Trace time [32, 60) s of every run (guard 2 s, as `m3-analyze.py`, about 700 probes), p50 = median and p99 = nearest rank of the cell-A RTT (`tools/m4a-stats.py`, same definitions as rule 1). Δ is always the difference of one metric over that window between two runs of a pair, in ms.
+**Definitions.**
+- Δ_null,k = metric(second run) − metric(first run) of null pair k (k = 1..5). **SD_null** = sample standard deviation (n − 1) of the five Δ_null,k, separately for p50 and p99, from **this session only**. Mean Δ_null is reported as the order effect.
+- Δ_sham,k = metric(step run) − metric(sham run) of sham pair k, whatever the order.
+**Primary criterion (rule 2).** For p50 **and** for p99: **|mean over k of Δ_sham,k| ≤ 2 · SD_null / √5**. Pass on both: "no step effect on A detected beyond the null scatter". Fail on either: NOT ISOLATED under rule 2. The limit is computed from five null values (4 degrees of freedom), so it is itself uncertain; it is reported with the result and states the smallest effect the test can resolve.
+**Secondary (reported, no verdict; shows host-activity and `tc change` effects).** mean over k of (step − plain) and of (sham − plain), p50 and p99, each also split by order (step-first, other-first), next to the same limit.
+**Validity.** All 30 runs `instrument_valid=1`. An invalid run's pair is renamed `DESCARTADA_<run>` (kept, with manifest, in the release), repeated once under new names; if still invalid the verdict is INCONCLUSIVE. Run names are not reused. Nothing is deleted.
+**Not done yet (tooling, after the push, before any run):** `--sham` in `cellctl run`, the pair schedule in a new `tools/m4a-isolation2.sh`, the rule-2 verdict in `tools/m4a-stats.py`, each checked without producing pair data. Rule 1 and its verdict are not touched.
