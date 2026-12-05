@@ -1,0 +1,14 @@
+test (a) pair 1: control p50=3.5449 p99=3.9517 n=700 | step p50=3.4847 p99=3.8542 n=700 | d50=-0.0602 d99=-0.0975 ms
+test (a) pair 2: control p50=3.5975 p99=3.8157 n=700 | step p50=3.5051 p99=4.0034 n=700 | d50=-0.0924 d99=+0.1877 ms
+test (a) pair 3: control p50=3.5601 p99=4.2112 n=700 | step p50=3.5501 p99=4.2019 n=700 | d50=-0.0101 d99=-0.0093 ms
+test (a) pair 4: control p50=3.6156 p99=4.0900 n=700 | step p50=3.4883 p99=3.9812 n=700 | d50=-0.1273 d99=-0.1088 ms
+test (a) pair 5: control p50=3.4822 p99=3.8972 n=700 | step p50=3.4785 p99=4.0099 n=700 | d50=-0.0037 d99=+0.1127 ms
+test (a): mean d50 = -0.0587 ms (limit 0.0186) FAIL; mean d99 = +0.0170 ms (limit 0.3957) PASS; SD of d50 = 0.0530, SD of d99 = 0.1303
+VERDICT test (a): NOT ISOLATED
+test (b) pair 1: control p50=3.6008 p99=3.7639 n=700 | step p50=3.4734 p99=4.0954 n=700 | d50=-0.1274 d99=+0.3315 ms
+test (b) pair 2: control p50=3.5757 p99=3.8016 n=700 | step p50=3.4741 p99=3.8107 n=700 | d50=-0.1017 d99=+0.0091 ms
+test (b) pair 3: control p50=3.5274 p99=3.8198 n=700 | step p50=3.5223 p99=3.8935 n=700 | d50=-0.0051 d99=+0.0737 ms
+test (b) pair 4: control p50=3.5993 p99=3.7328 n=700 | step p50=3.4143 p99=3.6108 n=700 | d50=-0.1849 d99=-0.1220 ms
+test (b) pair 5: control p50=3.5639 p99=4.1138 n=700 | step p50=3.4849 p99=3.9725 n=700 | d50=-0.0791 d99=-0.1413 ms
+test (b): mean d50 = -0.0996 ms (limit 0.0186) FAIL; mean d99 = +0.0302 ms (limit 0.3957) PASS; SD of d50 = 0.0660, SD of d99 = 0.1909
+VERDICT test (b): NOT ISOLATED

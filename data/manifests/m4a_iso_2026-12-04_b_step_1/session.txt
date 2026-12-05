@@ -1,0 +1,6 @@
+boot_id=bb321115-01d8-495f-af32-be65803ec827
+test=b
+b_mode=step
+ue2: ran=10.100.202.4 c2=10.61.0.2 via uesimtun0
+ue_ran=10.100.202.3 drone=10.61.0.1 ue2_ran=10.100.202.4 ue2=10.61.0.2 gnb_ran_if=eth1
+probe loss=0.00%
